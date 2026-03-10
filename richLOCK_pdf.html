@@ -1,0 +1,2525 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>עורך טקסט מתקדם</title>
+  <!-- טעינת פונטים מ-Google Fonts עבור עברית -->
+  <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;700&family=Heebo:wght@400;700&family=David+Libre&family=Noto+Sans+Hebrew&display=swap" rel="stylesheet">
+  <!-- טעינת ספריית html2pdf.js לייצוא PDF -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  <style>
+    :root{
+      /* הומר לערכת נושא בהירה */
+      --bg:#ffffff;
+      --card:#ffffff;
+      --text:#000000;
+      --muted:#666666;
+      --line:rgba(0,0,0,0.15);
+      --accent:#5b3cff;
+      --accent2:#12a88b;
+      --danger:#e63955;
+      --shadow: 0 8px 30px rgba(0,0,0,0.08);
+      --radius:18px;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      font-family: 'Assistant', system-ui, sans-serif;
+      background: var(--bg);
+      color:var(--text);
+      transition: background 0.3s ease;
+    }
+    .wrap{
+      max-width:1200px;
+      margin:40px auto;
+      padding:0 18px 60px;
+    }
+    .header{
+      display:flex;
+      gap:14px;
+      align-items:flex-start;
+      justify-content:space-between;
+      margin-bottom:18px;
+    }
+    h1{ margin:0; font-size:28px; }
+    .sub{ color:var(--muted); font-size:14px; margin-top: 8px;}
+
+    /* Toolbar */
+    .toolbar-wrap{
+      position: sticky;
+      top:10px;
+      z-index:100;
+      margin-bottom:25px;
+      border-radius: 16px;
+      border:1px solid var(--line);
+      background: rgba(255,255,255,0.95);
+      backdrop-filter: blur(12px);
+      box-shadow: var(--shadow);
+      transition: all 0.3s ease;
+    }
+    .toolbar{
+      display:flex;
+      flex-wrap:wrap;
+      gap:8px;
+      padding:12px;
+      align-items:stretch;
+    }
+    .group{
+      display:flex;
+      gap:4px;
+      align-items:center;
+      padding:6px 8px;
+      border-radius:12px;
+      background: rgba(0,0,0,0.03);
+      border: 1px solid var(--line);
+    }
+    .group-col {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      justify-content: center;
+    }
+    .color-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .color-label {
+      font-size: 11px;
+      color: var(--muted);
+      width: 40px;
+    }
+    .toolbtn{
+      padding:6px 10px;
+      border-radius:8px;
+      border:1px solid transparent;
+      background: transparent;
+      color: var(--text);
+      cursor:pointer;
+      transition: 0.2s;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .toolbtn:hover:not(:disabled){ background: rgba(0,0,0,0.08); }
+    .toolbtn.active{ background: var(--accent); border-color: var(--accent); color: white; box-shadow: inset 0 0 5px rgba(0,0,0,0.3); }
+    .toolbtn:disabled { opacity: 0.3; cursor: not-allowed; }
+
+    select{
+      background: rgba(0,0,0,0.05);
+      color: var(--text);
+      border: 1px solid var(--line);
+      padding: 6px;
+      border-radius: 6px;
+      outline: none;
+      font-family: inherit;
+    }
+
+    /* Color Palette */
+    .color-palette{ display: flex; gap: 4px; }
+    .color-swatch{ width: 18px; height: 18px; border-radius: 4px; cursor: pointer; border: 1px solid rgba(0,0,0,0.2); transition: transform 0.1s;}
+    .color-swatch:hover { transform: scale(1.2); }
+    
+    .custom-color-btn{
+      width: 18px; height: 18px; border-radius: 4px;
+      cursor: pointer; position: relative; overflow: hidden;
+      display: inline-block; border: 1px solid rgba(0,0,0,0.3);
+    }
+    .custom-color-btn input{ position: absolute; opacity: 0; cursor: pointer; inset:0; padding:0; margin:0; }
+
+    /* Grid & Editors */
+    .grid{ display:grid; grid-template-columns: 1fr; gap:20px; }
+    /* מתיחת התיבה האחרונה על כל הרוחב רק אם מספר התיבות אי זוגי */
+    @media (min-width: 900px){ 
+      .grid{ grid-template-columns: 1fr 1fr; } 
+      .box:last-child:nth-child(odd) { grid-column: 1 / -1; } 
+    }
+
+    .box{ background: var(--card); border:1px solid var(--line); border-radius: var(--radius); overflow:hidden; box-shadow: var(--shadow); transition: all 0.3s; }
+    .box-head{ padding:12px 16px; background: rgba(0,0,0,0.03); border-bottom: 1px solid var(--line); font-weight: bold; display: flex; justify-content: space-between; align-items: center; transition: all 0.3s; }
+    
+    /* סגנונות חדשים לכותרות העורכים הדינמיים */
+    .editor-title {
+      outline: none;
+      border-bottom: 1px dashed transparent;
+      transition: all 0.2s;
+      min-width: 50px;
+      display: inline-block;
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+    .editor-title:hover, .editor-title:focus {
+      border-bottom-color: var(--accent);
+      background: rgba(0,0,0,0.05);
+    }
+    
+    /* --- העלמת קונטורים במצב נעול --- */
+    body.locked-mode .box {
+      border-color: transparent !important;
+      box-shadow: none !important;
+      background: transparent !important;
+    }
+    body.locked-mode .box-head {
+      border-bottom-color: transparent !important;
+      background: transparent !important;
+    }
+    body.locked-mode .editor {
+      background: transparent !important;
+    }
+    body.locked-mode .editor-title {
+      border-bottom-color: transparent !important;
+      background: transparent !important;
+      pointer-events: none;
+    }
+    body.locked-mode .delete-editor-btn {
+      display: none !important;
+    }
+    body.locked-mode #addEditorBtn {
+      display: none !important;
+    }
+
+    /* סגנונות הדפסה וייצוא PDF דרך הדפדפן */
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 1.5cm;
+      }
+      body { 
+        background: white; 
+        color: black; 
+        /* ביטול רקע צבעוני בהדפסה */
+        background-image: none !important;
+      }
+      .wrap {
+        margin: 0 !important;
+        padding: 0 !important;
+        max-width: none !important;
+      }
+      .header, .toolbar-wrap, .delete-editor-btn, .tb-header { 
+        display: none !important; 
+      }
+      .box { 
+        box-shadow: none !important; 
+        border-color: transparent !important; 
+        page-break-inside: avoid; 
+        margin-bottom: 20px; 
+      }
+      .box-head {
+        background: transparent !important;
+        border-bottom-color: transparent !important;
+      }
+      .img-wrapper { 
+        page-break-inside: avoid; 
+      }
+      .editor { 
+        background: transparent !important; 
+      }
+      /* הסתרת אייקון המברשת של תיבות טקסט במצב הדפסה */
+      .tb-drag { display: none !important; }
+    }
+    
+    /* מניעת חיתוך אלמנטים בעת ייצוא ל-PDF - למקרה של ייצוא עתידי */
+    .pdf-export-mode .box {
+      page-break-inside: avoid !important;
+    }
+    .pdf-export-mode .img-wrapper {
+      page-break-inside: avoid !important;
+    }
+    
+    /* הגדרות קריטיות לתיקון כיווניות (RTL) וסימני פיסוק בעת ייצוא ל-PDF */
+    .pdf-export-mode, .pdf-export-mode * {
+      direction: rtl !important;
+      text-align: right;
+      unicode-bidi: plaintext !important; /* עוזר לשמור על סימני פיסוק במקומם */
+    }
+    
+    /* ספציפית לתיבות העריכה ולתיבות הצפות, נכפה כיווניות מלאה */
+    .pdf-export-mode .editor, .pdf-export-mode .tb-content {
+      unicode-bidi: bidi-override !important;
+    }
+
+    .editor{ padding:20px; min-height:250px; outline:none; line-height:1.5; background: rgba(0,0,0,0.02); position: relative; z-index: 1; transition: all 0.3s; }
+    .editor[contenteditable="false"] { opacity: 0.9; cursor: default; }
+    
+    /* מספור היררכי (1.1, 1.2) */
+    .editor ol {
+      list-style-type: none;
+      counter-reset: item;
+      padding-inline-start: 2em;
+    }
+    .editor ol > li {
+      display: block;
+      position: relative;
+    }
+    .editor ol > li::before {
+      content: counters(item, ".") ". ";
+      counter-increment: item;
+      position: absolute;
+      right: -2.2em;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    
+    body.painter-active .editor {
+      cursor: crosshair;
+    }
+
+    /* Table & Image styles */
+    .editor table { width: 100%; border-collapse: collapse; margin-bottom: 1rem; background: transparent; }
+    .editor td, .editor th { border: 1px solid rgba(0,0,0,0.2); padding: 8px; min-width: 40px; }
+    .editor img { max-width: 100%; height: auto; border-radius: 8px; margin: 10px 0; }
+    .editor a { color: var(--accent); text-decoration: underline; }
+
+    /* סגנונות מתיחת תמונה (Resizing) */
+    .img-resizer {
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      background: var(--accent);
+      border: 2px solid #fff;
+      border-radius: 50%;
+      z-index: 1000;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+      box-sizing: border-box;
+    }
+    #resizerLeft { cursor: sw-resize; }
+    #resizerRight { cursor: se-resize; }
+    
+    /* כפתור מחיקת תמונה שיופיע בעת בחירתה */
+    .img-delete-btn {
+      position: absolute;
+      width: 24px;
+      height: 24px;
+      background: var(--danger);
+      color: white;
+      border: 2px solid #fff;
+      border-radius: 50%;
+      z-index: 1000;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      font-size: 12px;
+      user-select: none;
+      transition: transform 0.1s;
+    }
+    .img-delete-btn:hover {
+      transform: scale(1.1);
+    }
+    
+    .img-selected {
+      outline: 3px dashed var(--accent);
+      outline-offset: 2px;
+    }
+
+    /* מעטפת תמונה - מאפשרת הצמדת תיבות טקסט ביחס לתמונה */
+    .img-wrapper {
+      position: relative;
+      display: inline-block;
+    }
+    .img-wrapper img {
+      display: block; /* מונע רווח תחתון בתוך ה-inline-block */
+    }
+
+    /* שרטוט על תמונות */
+    .draw-layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 10;
+    }
+    .draw-layer > * {
+      pointer-events: visiblePainted;
+      cursor: move; /* שינינו לסמן של גרירה */
+    }
+    body.drawing-mode .img-wrapper {
+      cursor: crosshair;
+    }
+    body.drawing-mode .draw-layer {
+      pointer-events: auto !important;
+    }
+    body.drawing-mode .draw-layer > * {
+      pointer-events: none !important;
+    }
+    .svg-shape-selected {
+      opacity: 0.6;
+      filter: drop-shadow(0px 0px 4px var(--accent)) drop-shadow(0px 0px 4px var(--accent));
+    }
+
+    /* תיבת טקסט צפה */
+    .floating-textbox {
+      position: absolute;
+      min-width: 50px;
+      width: max-content;
+      max-width: 90%;
+      background: transparent;
+      border: 1px dashed transparent;
+      z-index: 50;
+      transition: border 0.2s, background 0.2s, box-shadow 0.2s;
+      border-radius: 6px;
+      /* הוספנו את יכולת שינוי הגודל הפרופורציונלי */
+      transform: scale(var(--tb-scale, 1));
+      transform-origin: top right;
+    }
+    .floating-textbox:hover, .floating-textbox:focus-within {
+      border-color: var(--accent);
+      background: rgba(255, 255, 255, 0.9);
+      backdrop-filter: blur(4px);
+      box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+    }
+    
+    /* מראה במצב בחירה מפורשת (כדי לאפשר מחיקה במקלדת) */
+    .floating-textbox.tb-selected {
+      border-style: solid !important;
+      border-color: var(--accent) !important;
+      background: rgba(255, 255, 255, 0.95) !important;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.15) !important;
+    }
+    .floating-textbox.tb-selected .tb-header {
+      opacity: 1 !important;
+      visibility: visible !important;
+    }
+
+    .tb-header {
+      display: flex;
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.2s, visibility 0.2s;
+      justify-content: space-between;
+      background: var(--accent);
+      padding: 4px 8px;
+      font-size: 12px;
+      user-select: none;
+      border-radius: 6px 6px 0 0;
+      color: white;
+    }
+    .floating-textbox:hover .tb-header, .floating-textbox:focus-within .tb-header {
+      opacity: 1;
+      visibility: visible;
+    }
+    .tb-drag { cursor: grab; }
+    .tb-drag:active { cursor: grabbing; }
+    .tb-delete { cursor: pointer; color: white; }
+    .tb-content {
+      padding: 10px;
+      outline: none;
+      cursor: text;
+      min-height: 40px;
+      color: var(--text);
+      font-size: 16px;
+    }
+    
+    /* במצב נעול - הסתרת מסגרות ורקע לתיבות צפות */
+    body.locked-mode .floating-textbox {
+      border-color: transparent !important;
+      background: transparent !important;
+      box-shadow: none !important;
+    }
+    body.locked-mode .tb-header {
+      display: none !important;
+    }
+
+    /* Modal */
+    .modal-backdrop{ position:fixed; inset:0; display:none; align-items:center; justify-content:center; background: rgba(0,0,0,0.5); z-index:200; }
+    .modal{ background: var(--card); color: var(--text); padding: 24px; border-radius: 20px; border: 1px solid var(--line); width: 350px; text-align: center; box-shadow: var(--shadow); }
+    .modal input { width: 100%; padding: 10px; margin: 15px 0; background: rgba(0,0,0,0.05); border: 1px solid var(--line); color: var(--text); border-radius: 8px; text-align: left; direction: ltr; }
+    
+    .pill{ padding: 8px 16px; border-radius: 20px; background: rgba(0,0,0,0.05); border: 1px solid var(--line); display: flex; align-items: center; gap: 8px; }
+    .status-dot{ width:10px; height:10px; border-radius:50%; background: var(--accent2); }
+    .status-dot.locked{ background: var(--danger); }
+    button.primary { background: var(--accent); color: white; border: none; padding: 10px 20px; border-radius: 10px; cursor: pointer; }
+  </style>
+</head>
+<body>
+
+  <div class="wrap">
+    <div class="header">
+      <div>
+        <h1>עורך טקסט מתקדם</h1>
+        <p class="sub">כולל מברשת עיצוב, תמונות, קישורים, רשימות היררכיות וצבעי תאים לטבלאות.</p>
+      </div>
+      <div style="display:flex; gap:10px; align-items:center;">
+        <div class="pill">
+          <div id="statusDot" class="status-dot"></div>
+          <span id="statusText">פתוח לעריכה</span>
+        </div>
+        <button id="exportPdfBtn" class="primary" style="background:#f97316; color:#fff; font-weight:bold;">📄 ייצוא ל-PDF / הדפסה</button>
+        <button id="saveFileBtn" class="primary" style="background:var(--accent2); color:white; font-weight:bold;">💾 שמור קובץ</button>
+        <button id="toggleLockBtn" class="primary">🔓 נעילה/פתיחה</button>
+      </div>
+    </div>
+
+    <!-- סרגל הכלים -->
+    <div class="toolbar-wrap" id="toolbarWrap">
+      <div class="toolbar" id="toolbar">
+        
+        <!-- לוח גזירים ועיצוב -->
+        <div class="group">
+          <button class="toolbtn" data-cmd="copy" title="העתק">📄</button>
+          <button class="toolbtn" data-cmd="cut" title="גזור">✂️</button>
+          <button class="toolbtn" id="btnPaste" title="הדבק טקסט">📋</button>
+          <div style="width:1px; height:20px; background:var(--line); margin:0 4px;"></div>
+          <button class="toolbtn" id="formatPainterBtn" title="העתק עיצוב (Format Painter)">🖌️</button>
+          <button class="toolbtn" data-cmd="removeFormat" title="נקה עיצוב">🧽</button>
+        </div>
+
+        <!-- עיצוב בסיסי -->
+        <div class="group">
+          <button class="toolbtn" data-cmd="bold" title="מודגש (Bold)"><b>B</b></button>
+          <button class="toolbtn" data-cmd="italic" title="נטוי (Italic)"><i>I</i></button>
+          <button class="toolbtn" data-cmd="underline" title="קו תחתון (Underline)"><u>U</u></button>
+        </div>
+
+        <!-- צבעים היררכיים -->
+        <div class="group group-col">
+          <!-- צבע טקסט -->
+          <div class="color-row">
+            <span class="color-label">טקסט:</span>
+            <div class="color-palette" id="textColorPalette"></div>
+            <div class="custom-color-btn" title="צבע טקסט מותאם אישית" style="background: conic-gradient(red, yellow, lime, aqua, blue, magenta, red);">
+              <input type="color" id="customTextColorPicker" value="#000000">
+            </div>
+          </div>
+          <!-- צבע מרקר -->
+          <div class="color-row">
+            <span class="color-label">מרקר:</span>
+            <div class="color-palette" id="bgColorPalette"></div>
+            <div class="custom-color-btn" title="צבע רקע / מרקר (Highlight)" style="background: yellow;">
+              <input type="color" id="customBgColorPicker" value="#ffff00">
+            </div>
+          </div>
+        </div>
+
+        <!-- פונטים וגודל -->
+        <div class="group">
+          <select id="fontFamilySelect" title="בחר פונט">
+            <option value="'Assistant', sans-serif">Assistant</option>
+            <option value="'Heebo', sans-serif">Heebo</option>
+            <option value="'Noto Sans Hebrew', sans-serif">Noto Sans</option>
+            <option value="'David Libre', serif">דוד ליברה</option>
+          </select>
+          <select id="fontSizeSelect" title="גודל טקסט">
+            <option value="12">12px</option>
+            <option value="14">14px</option>
+            <option value="16" selected>16px</option>
+            <option value="18">18px</option>
+            <option value="20">20px</option>
+            <option value="24">24px</option>
+            <option value="32">32px</option>
+          </select>
+          <button class="toolbtn" onclick="changeFontSize(2)" title="הגדל טקסט">A+</button>
+          <button class="toolbtn" onclick="changeFontSize(-2)" title="הקטן טקסט">A-</button>
+        </div>
+
+        <!-- רשימות ופסקה -->
+        <div class="group">
+          <button class="toolbtn" data-cmd="insertUnorderedList" title="רשימת תבליטים">•</button>
+          <button class="toolbtn" data-cmd="insertOrderedList" title="רשימה ממוספרת">1.</button>
+          <button class="toolbtn" data-cmd="outdent" title="הקטן כניסה (היררכיה החוצה)">⇤</button>
+          <button class="toolbtn" data-cmd="indent" title="הגדל כניסה (היררכיה פנימה)">⇥</button>
+        </div>
+
+        <!-- יישור ותוספות -->
+        <div class="group">
+          <button class="toolbtn" data-cmd="justifyRight" title="יישור לימין">↦</button>
+          <button class="toolbtn" data-cmd="justifyCenter" title="מרכז">↔</button>
+          <button class="toolbtn" data-cmd="justifyLeft" title="יישור לשמאל">↤</button>
+          <select id="lineHeightSelect" title="מרווח בין שורות" style="width:70px;">
+            <option value="1">1.0↕</option>
+            <option value="1.15">1.15↕</option>
+            <option value="1.5" selected>1.5↕</option>
+            <option value="2">2.0↕</option>
+          </select>
+        </div>
+        
+        <!-- קישורים -->
+        <div class="group">
+          <button class="toolbtn" onclick="openLinkModal()" title="הוסף קישור">🔗 קישור</button>
+        </div>
+
+        <!-- תמונות, תיבות ושרטוט -->
+        <div class="group">
+          <button class="toolbtn" onclick="document.getElementById('imageUploadInput').click()" title="הוסף תמונה">🖼️ תמונה</button>
+          <input type="file" id="imageUploadInput" accept="image/*" style="display:none;">
+          <button class="toolbtn" onclick="insertTextBox()" title="הוסף תיבת טקסט צפה על המסך">📝 תיבה</button>
+          <div style="width:1px; height:20px; background:var(--line); margin:0 4px;"></div>
+          <button class="toolbtn draw-btn" data-tool="select" title="בחירת אזור (Selection Box)">⧉</button>
+          <button class="toolbtn draw-btn" data-tool="freehand" title="ציור חופשי">✏️</button>
+          <button class="toolbtn draw-btn" data-tool="line" title="קו ישר">📏</button>
+          <button class="toolbtn draw-btn" data-tool="arrow" title="חץ">↗️</button>
+          <button class="toolbtn draw-btn" data-tool="rect" title="מלבן חלול">⬜</button>
+          <button class="toolbtn draw-btn" data-tool="fillRect" title="מלבן מלא">⬛</button>
+          <button class="toolbtn draw-btn" data-tool="circle" title="עיגול חלול">◯</button>
+          <button class="toolbtn draw-btn" data-tool="fillCircle" title="עיגול מלא">⬤</button>
+          
+          <!-- אוטובוס אדום -->
+          <button class="toolbtn draw-btn" data-tool="bus" data-default-color="#ff4d6d" title="תחנת אוטובוס (אדום)">
+            <svg width="24" height="24" viewBox="0 0 580 580" xmlns="http://www.w3.org/2000/svg" style="color: var(--danger);">
+              <path fill="currentColor" d="m289.075 74.971c.53 0 1.08.021 1.616.025.539-.004 1.082-.025 1.615-.025z"/>
+              <path fill="currentColor" d="m400.596 94.753c-21.278-8.867-72.277-19.462-109.904-19.758-37.625.298-88.604 10.892-109.88 19.758-21.582 8.993-35.975 17.989-40.471 40.47l-16.183 124.644v171.725h27.886v26.933c0 32.837 48.036 32.837 48.036 0v-26.933h88.727.27 92.228v26.933c0 32.837 48.062 32.837 48.062 0v-26.933h27.886v-171.725l-16.183-124.644c-4.5-22.48-18.892-31.477-40.474-40.47zm-178.409 11.703h66.888 70.144c13.489 0 13.489 20.223 0 20.223h-70.291-66.741c-13.489 0-13.489-20.223 0-20.223zm-46.102 271.298c-12.729 0-23.063-10.311-23.063-23.039s10.333-23.063 23.063-23.063 23.039 10.332 23.039 23.063-10.309 23.039-23.039 23.039zm112.99-104.764h-122.269c-11.97 0-14.469-8.596-13.294-17.261l12.608-90.392c1.73-10.982 5.435-18.215 19.685-18.215h103.123 106.648c14.25 0 17.979 7.233 19.709 18.215l12.608 90.392c1.176 8.665-1.349 17.261-13.318 17.261zm116.246 104.764c-12.729 0-23.063-10.311-23.063-23.039s10.334-23.063 23.063-23.063 23.038 10.332 23.038 23.063-10.309 23.039-23.038 23.039z"/>
+              <path fill="currentColor" d="m492.577 87.888c-53.986-53.986-125.764-83.718-202.111-83.718s-148.126 29.731-202.112 83.718c-53.986 53.986-83.718 125.764-83.718 202.112s29.731 148.126 83.717 202.112c53.986 53.985 125.764 83.717 202.112 83.717 76.349 0 148.125-29.731 202.111-83.717 53.985-53.986 83.717-125.765 83.717-202.112s-29.73-148.126-83.716-202.112zm-202.111 462.804c-143.746 0-260.692-116.946-260.692-260.692s116.946-260.692 260.692-260.692c143.745 0 260.691 116.946 260.691 260.692s-116.946 260.692-260.691 260.692z"/>
+            </svg>
+          </button>
+          
+          <!-- אוטובוס שחור -->
+          <button class="toolbtn draw-btn" data-tool="bus" data-default-color="#000000" title="תחנת אוטובוס (שחור)">
+            <svg width="24" height="24" viewBox="0 0 580 580" xmlns="http://www.w3.org/2000/svg" style="color: #000000;">
+              <path fill="currentColor" d="m289.075 74.971c.53 0 1.08.021 1.616.025.539-.004 1.082-.025 1.615-.025z"/>
+              <path fill="currentColor" d="m400.596 94.753c-21.278-8.867-72.277-19.462-109.904-19.758-37.625.298-88.604 10.892-109.88 19.758-21.582 8.993-35.975 17.989-40.471 40.47l-16.183 124.644v171.725h27.886v26.933c0 32.837 48.036 32.837 48.036 0v-26.933h88.727.27 92.228v26.933c0 32.837 48.062 32.837 48.062 0v-26.933h27.886v-171.725l-16.183-124.644c-4.5-22.48-18.892-31.477-40.474-40.47zm-178.409 11.703h66.888 70.144c13.489 0 13.489 20.223 0 20.223h-70.291-66.741c-13.489 0-13.489-20.223 0-20.223zm-46.102 271.298c-12.729 0-23.063-10.311-23.063-23.039s10.333-23.063 23.063-23.063 23.039 10.332 23.039 23.063-10.309 23.039-23.039 23.039zm112.99-104.764h-122.269c-11.97 0-14.469-8.596-13.294-17.261l12.608-90.392c1.73-10.982 5.435-18.215 19.685-18.215h103.123 106.648c14.25 0 17.979 7.233 19.709 18.215l12.608 90.392c1.176 8.665-1.349 17.261-13.318 17.261zm116.246 104.764c-12.729 0-23.063-10.311-23.063-23.039s10.334-23.063 23.063-23.063 23.038 10.332 23.038 23.063-10.309 23.039-23.038 23.039z"/>
+              <path fill="currentColor" d="m492.577 87.888c-53.986-53.986-125.764-83.718-202.111-83.718s-148.126 29.731-202.112 83.718c-53.986 53.986-83.718 125.764-83.718 202.112s29.731 148.126 83.717 202.112c53.986 53.985 125.764 83.717 202.112 83.717 76.349 0 148.125-29.731 202.111-83.717 53.985-53.986 83.717-125.765 83.717-202.112s-29.73-148.126-83.716-202.112zm-202.111 462.804c-143.746 0-260.692-116.946-260.692-260.692s116.946-260.692 260.692-260.692c143.745 0 260.691 116.946 260.691 260.692s-116.946 260.692-260.691 260.692z"/>
+            </svg>
+          </button>
+          
+          <!-- אוטובוס כחול -->
+          <button class="toolbtn draw-btn" data-tool="bus" data-default-color="#3b82f6" title="תחנת אוטובוס (כחול)">
+            <svg width="24" height="24" viewBox="0 0 580 580" xmlns="http://www.w3.org/2000/svg" style="color: #3b82f6;">
+              <path fill="currentColor" d="m289.075 74.971c.53 0 1.08.021 1.616.025.539-.004 1.082-.025 1.615-.025z"/>
+              <path fill="currentColor" d="m400.596 94.753c-21.278-8.867-72.277-19.462-109.904-19.758-37.625.298-88.604 10.892-109.88 19.758-21.582 8.993-35.975 17.989-40.471 40.47l-16.183 124.644v171.725h27.886v26.933c0 32.837 48.036 32.837 48.036 0v-26.933h88.727.27 92.228v26.933c0 32.837 48.062 32.837 48.062 0v-26.933h27.886v-171.725l-16.183-124.644c-4.5-22.48-18.892-31.477-40.474-40.47zm-178.409 11.703h66.888 70.144c13.489 0 13.489 20.223 0 20.223h-70.291-66.741c-13.489 0-13.489-20.223 0-20.223zm-46.102 271.298c-12.729 0-23.063-10.311-23.063-23.039s10.333-23.063 23.063-23.063 23.039 10.332 23.039 23.063-10.309 23.039-23.039 23.039zm112.99-104.764h-122.269c-11.97 0-14.469-8.596-13.294-17.261l12.608-90.392c1.73-10.982 5.435-18.215 19.685-18.215h103.123 106.648c14.25 0 17.979 7.233 19.709 18.215l12.608 90.392c1.176 8.665-1.349 17.261-13.318 17.261zm116.246 104.764c-12.729 0-23.063-10.311-23.063-23.039s10.334-23.063 23.063-23.063 23.038 10.332 23.038 23.063-10.309 23.039-23.038 23.039z"/>
+              <path fill="currentColor" d="m492.577 87.888c-53.986-53.986-125.764-83.718-202.111-83.718s-148.126 29.731-202.112 83.718c-53.986 53.986-83.718 125.764-83.718 202.112s29.731 148.126 83.717 202.112c53.986 53.985 125.764 83.717 202.112 83.717 76.349 0 148.125-29.731 202.111-83.717 53.985-53.986 83.717-125.765 83.717-202.112s-29.73-148.126-83.716-202.112zm-202.111 462.804c-143.746 0-260.692-116.946-260.692-260.692s116.946-260.692 260.692-260.692c143.745 0 260.691 116.946 260.691 260.692s-116.946 260.692-260.691 260.692z"/>
+            </svg>
+          </button>
+          
+          <!-- אוטובוס כתום -->
+          <button class="toolbtn draw-btn" data-tool="bus" data-default-color="#f97316" title="תחנת אוטובוס (כתום)">
+            <svg width="24" height="24" viewBox="0 0 580 580" xmlns="http://www.w3.org/2000/svg" style="color: #f97316;">
+              <path fill="currentColor" d="m289.075 74.971c.53 0 1.08.021 1.616.025.539-.004 1.082-.025 1.615-.025z"/>
+              <path fill="currentColor" d="m400.596 94.753c-21.278-8.867-72.277-19.462-109.904-19.758-37.625.298-88.604 10.892-109.88 19.758-21.582 8.993-35.975 17.989-40.471 40.47l-16.183 124.644v171.725h27.886v26.933c0 32.837 48.036 32.837 48.036 0v-26.933h88.727.27 92.228v26.933c0 32.837 48.062 32.837 48.062 0v-26.933h27.886v-171.725l-16.183-124.644c-4.5-22.48-18.892-31.477-40.474-40.47zm-178.409 11.703h66.888 70.144c13.489 0 13.489 20.223 0 20.223h-70.291-66.741c-13.489 0-13.489-20.223 0-20.223zm-46.102 271.298c-12.729 0-23.063-10.311-23.063-23.039s10.333-23.063 23.063-23.063 23.039 10.332 23.039 23.063-10.309 23.039-23.039 23.039zm112.99-104.764h-122.269c-11.97 0-14.469-8.596-13.294-17.261l12.608-90.392c1.73-10.982 5.435-18.215 19.685-18.215h103.123 106.648c14.25 0 17.979 7.233 19.709 18.215l12.608 90.392c1.176 8.665-1.349 17.261-13.318 17.261zm116.246 104.764c-12.729 0-23.063-10.311-23.063-23.039s10.334-23.063 23.063-23.063 23.038 10.332 23.038 23.063-10.309 23.039-23.038 23.039z"/>
+              <path fill="currentColor" d="m492.577 87.888c-53.986-53.986-125.764-83.718-202.111-83.718s-148.126 29.731-202.112 83.718c-53.986 53.986-83.718 125.764-83.718 202.112s29.731 148.126 83.717 202.112c53.986 53.985 125.764 83.717 202.112 83.717 76.349 0 148.125-29.731 202.111-83.717 53.985-53.986 83.717-125.765 83.717-202.112s-29.73-148.126-83.716-202.112zm-202.111 462.804c-143.746 0-260.692-116.946-260.692-260.692s116.946-260.692 260.692-260.692c143.745 0 260.691 116.946 260.691 260.692s-116.946 260.692-260.691 260.692z"/>
+            </svg>
+          </button>
+          
+          <div class="group-col" style="border-right: 1px solid var(--line); padding-right: 8px; margin-right: 4px;">
+            <select id="drawThickness" title="עובי קו" style="width:60px;">
+              <option value="2">2px</option>
+              <option value="4" selected>4px</option>
+              <option value="6">6px</option>
+              <option value="10">10px</option>
+            </select>
+            <div class="color-row">
+              <span class="color-label">צבע:</span>
+              <div class="color-palette" id="drawColorPalette"></div>
+              <div class="custom-color-btn" style="background: conic-gradient(red, yellow, lime, aqua, blue, magenta, red);">
+                <input type="color" id="customDrawColorPicker" value="#ff4d6d">
+              </div>
+            </div>
+          </div>
+          <div class="group-col" style="border-right: 1px solid var(--line); padding-right: 8px; margin-right: 4px;">
+            <button class="toolbtn" id="dupDrawBtn" disabled title="שכפל צורה (Duplicate)">📋</button>
+            <button class="toolbtn" id="deleteDrawBtn" disabled title="מחק צורה (Delete)">🗑️</button>
+          </div>
+        </div>
+
+        <!-- טבלאות -->
+        <div class="group">
+          <button class="toolbtn" onclick="insertTablePrompt()" title="הוסף טבלה חדשה">📊 טבלה</button>
+          <div class="group-col" style="border-right: 1px solid var(--line); padding-right: 8px; margin-right: 4px;">
+            <div style="display:flex; gap:4px;">
+              <button class="toolbtn table-op-btn" onclick="addTableRow()" disabled title="הוסף שורה">➕ שור'</button>
+              <button class="toolbtn table-op-btn" onclick="delTableRow()" disabled title="מחק שורה">➖ שור'</button>
+              <button class="toolbtn table-op-btn" onclick="addTableCol()" disabled title="הוסף עמודה">➕ עמ'</button>
+              <button class="toolbtn table-op-btn" onclick="delTableCol()" disabled title="מחק עמודה">➖ עמ'</button>
+            </div>
+            <!-- צבע תא בטבלה -->
+            <div class="color-row" style="opacity: 0.5;" id="cellColorArea">
+              <span class="color-label">רקע תא:</span>
+              <div class="color-palette" id="cellColorPalette"></div>
+              <div class="custom-color-btn table-op-btn" style="background: conic-gradient(red, yellow, lime, aqua, blue, magenta, red); pointer-events:none;">
+                <input type="color" id="customCellColorPicker" value="#ffffff" disabled>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ניהול אזורי עריכה -->
+        <div class="group">
+          <button class="toolbtn" id="addEditorBtn" title="הוסף אזור עריכה חדש (תיבת טקסט נוספת)">➕ הוסף אזור</button>
+        </div>
+
+      </div>
+    </div>
+
+    <div class="grid" id="mainGrid">
+      <div class="box">
+        <div class="box-head">
+          <div style="display:flex; gap:8px; align-items:center;">
+            <span class="editor-title" contenteditable="true" spellcheck="false">מסמך ראשי</span>
+            <span class="delete-editor-btn" title="מחק אזור עריכה" style="cursor:pointer; color:var(--danger); font-size:12px;">✖</span>
+          </div>
+          <small class="editor-status-label">עריכה</small>
+        </div>
+        <div id="editor1" class="editor" contenteditable="true">
+          <p>נסה ליצור רשימה, ללחוץ על 'הגדל כניסה' (⇥) כדי ליצור תת-רשימה, או להשתמש במברשת העיצוב!</p>
+          <p>נסה להוסיף תמונה, לסמן אותה יחד עם הטקסט ולנסות להקליד מעליה או לגזור אותה.</p>
+        </div>
+      </div>
+      
+      <div class="box">
+        <div class="box-head">
+          <div style="display:flex; gap:8px; align-items:center;">
+            <span class="editor-title" contenteditable="true" spellcheck="false">הערות</span>
+            <span class="delete-editor-btn" title="מחק אזור עריכה" style="cursor:pointer; color:var(--danger); font-size:12px;">✖</span>
+          </div>
+          <small class="editor-status-label">עריכה</small>
+        </div>
+        <div id="editor2" class="editor" contenteditable="true"></div>
+      </div>
+      
+      <div class="box">
+        <div class="box-head">
+          <div style="display:flex; gap:8px; align-items:center;">
+            <span class="editor-title" contenteditable="true" spellcheck="false">נספחים</span>
+            <span class="delete-editor-btn" title="מחק אזור עריכה" style="cursor:pointer; color:var(--danger); font-size:12px;">✖</span>
+          </div>
+          <small class="editor-status-label">עריכה</small>
+        </div>
+        <div id="editor3" class="editor" contenteditable="true"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- מודלים (Modals) -->
+  
+  <!-- מודל סיסמה -->
+  <div class="modal-backdrop" id="passwordModal">
+    <div class="modal">
+      <h3>אימות סיסמה</h3>
+      <p>הזן סיסמה כדי לשנות מצב נעילה</p>
+      <input type="password" id="passwordInput" placeholder="סיסמה...">
+      <div id="passwordErr" style="color:var(--danger); font-size:12px; display:none; margin-bottom:10px;">סיסמה שגויה</div>
+      <div style="display:flex; gap:10px; justify-content:center;">
+        <button class="primary" id="confirmPasswordBtn">אישור</button>
+        <button id="cancelPasswordBtn" style="background:transparent; color:var(--text); border:none; cursor:pointer;">ביטול</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- מודל הוספת טבלה -->
+  <div class="modal-backdrop" id="tableModal">
+    <div class="modal">
+      <h3>הוספת טבלה</h3>
+      <div style="display:flex; gap:10px; margin: 15px 0; text-align:right;">
+        <div style="flex:1;">
+          <label style="font-size:14px; color:var(--muted);">שורות:</label>
+          <input type="number" id="tableRowsInput" value="3" min="1" max="20" style="margin-top:5px; direction:rtl; text-align:right;">
+        </div>
+        <div style="flex:1;">
+          <label style="font-size:14px; color:var(--muted);">עמודות:</label>
+          <input type="number" id="tableColsInput" value="3" min="1" max="20" style="margin-top:5px; direction:rtl; text-align:right;">
+        </div>
+      </div>
+      <div style="display:flex; gap:10px; justify-content:center;">
+        <button class="primary" id="confirmTableBtn">הוסף טבלה</button>
+        <button id="cancelTableBtn" style="background:transparent; color:var(--text); border:none; cursor:pointer;">ביטול</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- מודל הוספת קישור -->
+  <div class="modal-backdrop" id="linkModal">
+    <div class="modal">
+      <h3>הוספת קישור</h3>
+      <p>הזן את הכתובת (URL) להוספה:</p>
+      <input type="url" id="linkUrlInput" placeholder="https://www.google.com">
+      <div style="display:flex; gap:10px; justify-content:center;">
+        <button class="primary" id="confirmLinkBtn">הוסף קישור</button>
+        <button id="cancelLinkBtn" style="background:transparent; color:var(--text); border:none; cursor:pointer;">ביטול</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- מודל אישור מחיקה (Custom Confirm) -->
+  <div class="modal-backdrop" id="customConfirmModal" style="z-index: 300;">
+    <div class="modal">
+      <h3 id="confirmModalTitle">אישור מחיקה</h3>
+      <p id="confirmModalText">האם אתה בטוח?</p>
+      <div style="display:flex; gap:10px; justify-content:center; margin-top: 20px;">
+        <button class="primary" id="confirmYesBtn" style="background: var(--danger); border-color: var(--danger);">מחק</button>
+        <button id="confirmNoBtn" style="background:transparent; color:var(--text); border:none; cursor:pointer;">ביטול</button>
+      </div>
+    </div>
+  </div>
+  
+  <!-- מודל טעינה עבור PDF -->
+  <div class="modal-backdrop" id="loadingModal" style="z-index: 400;">
+    <div class="modal" style="width: auto;">
+      <h3 style="margin: 0;">מכין מסמך להדפסה... ⏳</h3>
+      <p style="color: var(--muted); margin-top: 10px;">אנא בחר "שמור כ-PDF" בחלון שייפתח.</p>
+    </div>
+  </div>
+
+  <script>
+    // הגדרות ומשתנים גלובליים
+    const HASH_KEY = "8b7b28851d49744e4c9a62d8fe3d1c2fa986c1975a770812f35779030ebb8356"; // סיסמה: 1234
+    
+    // פלטת צבעים מותאמת ל-Web כולל שמות ל-Tooltip
+    const webColorsText = [
+      { c: '#000000', n: 'שחור' }, { c: '#4a4a4a', n: 'אפור כהה' },
+      { c: '#e8ecff', n: 'אפור בהיר / תכלת' }, { c: '#ff4d6d', n: 'ורוד-אדום' },
+      { c: '#21c7a8', n: 'טורקיז' }, { c: '#7c5cff', n: 'סגול' },
+      { c: '#ffb86c', n: 'כתום' }, { c: '#f1fa8c', n: 'צהוב' }
+    ];
+    const webColorsBg = [
+      { c: '#ffffff', n: 'לבן' }, { c: '#f1f3f5', n: 'אפור בהיר' },
+      { c: '#ffc9c9', n: 'אדום בהיר' }, { c: '#b2f2bb', n: 'ירוק בהיר' },
+      { c: '#d0bfff', n: 'סגול בהיר' }, { c: '#ffd8a8', n: 'כתום בהיר' },
+      { c: '#fff3bf', n: 'צהוב בהיר' }, { c: '#transparent', n: 'ללא צבע / שקוף' }
+    ];
+    
+    let activeEditor = document.querySelector("#mainGrid .editor");
+    
+    // בדיקה האם ה-HTML נשמר כשהוא במצב נעול
+    let isLocked = document.body.classList.contains('locked-mode');
+    
+    let savedRange = null;
+    let selectedTB = null; // שמירת תיבת הטקסט המסומנת לצורך מחיקה במקלדת
+
+    // --- הגדרת משתני גרירה מראש כדי למנוע שגיאות טעינה (ReferenceError) ---
+    let activeResizeImg = null;
+    let isResizingLeft = false;
+    let isResizingRight = false;
+    let imgStartX = 0, imgStartWidth = 0;
+
+    // מברשת עיצוב
+    let painterStyle = null;
+    const formatPainterBtn = document.getElementById('formatPainterBtn');
+
+    // פונקציה לייצור פלטות צבעים
+    function buildPalette(containerId, colors, command, isCell = false) {
+      const container = document.getElementById(containerId);
+      container.innerHTML = ''; // ניקוי התוכן הקיים לפני בנייה מחדש כדי למנוע כפילויות מקבצים שמורים
+      colors.forEach(item => {
+        const color = item.c;
+        const name = item.n;
+        const swatch = document.createElement('div');
+        swatch.className = 'color-swatch';
+        swatch.title = name;
+        swatch.style.backgroundColor = color === '#transparent' ? 'transparent' : color;
+        if(color === '#transparent') swatch.style.backgroundImage = 'linear-gradient(45deg, #ccc 25%, transparent 25%, transparent 75%, #ccc 75%, #ccc), linear-gradient(45deg, #ccc 25%, transparent 25%, transparent 75%, #ccc 75%, #ccc)';
+        
+        swatch.onclick = () => {
+          if (isCell) {
+            applyTableCellColor(color === '#transparent' ? 'transparent' : color);
+          } else {
+            if (command === 'hiliteColor') {
+                if (!document.execCommand('hiliteColor', false, color)) document.execCommand('backColor', false, color);
+            } else {
+                applyCommand(command, color);
+            }
+          }
+        };
+        container.appendChild(swatch);
+      });
+    }
+
+    buildPalette('textColorPalette', webColorsText, 'foreColor');
+    buildPalette('bgColorPalette', webColorsBg, 'hiliteColor');
+    buildPalette('cellColorPalette', webColorsBg, 'cellColor', true);
+
+    // פלטת צבעים ייעודית לשרטוט
+    function buildDrawPalette(containerId, colors) {
+      const container = document.getElementById(containerId);
+      container.innerHTML = ''; // ניקוי בפלטת השרטוט
+      colors.forEach(item => {
+        const color = item.c;
+        const swatch = document.createElement('div');
+        swatch.className = 'color-swatch';
+        swatch.title = item.n;
+        swatch.style.backgroundColor = color === '#transparent' ? 'transparent' : color;
+        if(color === '#transparent') swatch.style.backgroundImage = 'linear-gradient(45deg, #ccc 25%, transparent 25%, transparent 75%, #ccc 75%, #ccc), linear-gradient(45deg, #ccc 25%, transparent 25%, transparent 75%, #ccc 75%, #ccc)';
+        
+        swatch.onclick = () => {
+          drawColor = color;
+          updateSelectedShapeStyle();
+        };
+        container.appendChild(swatch);
+      });
+    }
+    buildDrawPalette('drawColorPalette', webColorsText);
+
+    document.getElementById('toolbarWrap').addEventListener('mousedown', (e) => {
+      if (e.target.tagName !== 'INPUT' && e.target.tagName !== 'SELECT') {
+        e.preventDefault();
+      }
+    });
+
+    // --- פונקציות ליבה ועזר ---
+    function saveSelection() {
+      const sel = window.getSelection();
+      if (sel.rangeCount > 0) {
+        let node = sel.anchorNode;
+        if (node && node.nodeType === 3) node = node.parentNode;
+        
+        // עדכון אוטומטי של העורך הפעיל לפי המיקום הנוכחי של הסמן
+        const editorNode = node ? node.closest('.editor') : null;
+        if (editorNode) {
+          activeEditor = editorNode;
+          savedRange = sel.getRangeAt(0);
+          if (typeof checkTableContext === 'function') checkTableContext();
+        }
+      }
+    }
+
+    function restoreSelection() {
+      if (activeEditor) activeEditor.focus();
+      if (savedRange) {
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(savedRange);
+      }
+    }
+
+    function applyCommand(cmd, value = null) {
+      if (isLocked || !activeEditor) return;
+      restoreSelection();
+      document.execCommand(cmd, false, value);
+      saveSelection();
+    }
+
+    // --- מנגנון אישור מותאם אישית (Custom Confirm) ---
+    const confirmModal = document.getElementById('customConfirmModal');
+    let confirmCallback = null;
+
+    function showConfirm(title, text, onConfirm) {
+      document.getElementById('confirmModalTitle').textContent = title;
+      document.getElementById('confirmModalText').textContent = text;
+      confirmCallback = onConfirm;
+      
+      document.getElementById('confirmNoBtn').style.display = onConfirm ? 'block' : 'none';
+      document.getElementById('confirmYesBtn').textContent = onConfirm ? 'מחק' : 'הבנתי';
+      
+      confirmModal.style.display = 'flex';
+    }
+
+    document.getElementById('confirmNoBtn').onclick = () => {
+      confirmModal.style.display = 'none';
+      confirmCallback = null;
+      restoreSelection();
+    };
+
+    document.getElementById('confirmYesBtn').onclick = () => {
+      confirmModal.style.display = 'none';
+      if(confirmCallback) confirmCallback();
+      confirmCallback = null;
+    };
+
+    // --- ניהול דינמי של אזורי עריכה (הוספה, מחיקה וייחוס אירועים) ---
+    const editorResizeObserver = new ResizeObserver(() => {
+        updateResizers();
+        updateAllTextBoxScales();
+    });
+
+    const initializedEditors = new Set();
+
+    function attachEditorListeners(el) {
+        if (initializedEditors.has(el)) return;
+        initializedEditors.add(el);
+
+        el.addEventListener('mouseup', () => {
+            saveSelection();
+            if(painterStyle && !isLocked) {
+                const sel = window.getSelection();
+                if(!sel.isCollapsed) {
+                    applyCommand('fontName', painterStyle.fontName);
+                    applyCommand('foreColor', painterStyle.color);
+                    
+                    if (!document.execCommand('hiliteColor', false, painterStyle.bgColor)) {
+                        document.execCommand('backColor', false, painterStyle.bgColor);
+                    }
+                    
+                    if(document.queryCommandState('bold') !== painterStyle.bold) applyCommand('bold');
+                    if(document.queryCommandState('italic') !== painterStyle.italic) applyCommand('italic');
+                    if(document.queryCommandState('underline') !== painterStyle.underline) applyCommand('underline');
+                    
+                    applyFontSizePx(painterStyle.fontSize);
+                    
+                    painterStyle = null;
+                    formatPainterBtn.classList.remove('active');
+                    document.body.classList.remove('painter-active');
+                }
+            }
+        });
+        
+        el.addEventListener('focus', () => { activeEditor = el; });
+        el.addEventListener('keyup', saveSelection);
+        
+        el.addEventListener('beforeinput', (e) => {
+            if (isLocked) return;
+            const sel = window.getSelection();
+            
+            if (sel.rangeCount > 0 && !sel.isCollapsed && activeEditor && activeEditor.contains(sel.anchorNode)) {
+                const range = sel.getRangeAt(0);
+                const div = document.createElement('div');
+                div.appendChild(range.cloneContents());
+                
+                if (div.querySelector('.img-wrapper') || div.querySelector('img')) {
+                    e.preventDefault(); 
+                    showConfirm('מחיקת תוכן עם תמונה', 'הפעולה שניסית לבצע תמחק תמונה. האם להמשיך?', () => {
+                        range.deleteContents(); 
+                        saveSelection();
+                    });
+                }
+            }
+        });
+
+        el.addEventListener('scroll', updateResizers);
+        el.addEventListener('input', updateResizers); 
+        editorResizeObserver.observe(el);
+    }
+
+    // החלת האירועים על כל אזורי העריכה הקיימים בעת טעינת העמוד
+    document.querySelectorAll('#mainGrid .editor').forEach(attachEditorListeners);
+
+    // הסתרה ראשונית של "הערות למצב עריכה" במידה והמסמך נפתח כאשר הוא כבר נעול
+    document.querySelectorAll('#mainGrid .box').forEach((box) => {
+        const title = box.querySelector('.editor-title');
+        if (title && title.textContent.trim().startsWith("הערות למצב עריכה")) {
+            box.style.display = isLocked ? 'none' : '';
+        }
+    });
+
+    // הוספת אזור עריכה חדש
+    document.getElementById('addEditorBtn').addEventListener('click', () => {
+        if (isLocked) return;
+        const uniqueId = 'editor-' + Date.now();
+        const box = document.createElement('div');
+        box.className = 'box';
+        box.innerHTML = `
+            <div class="box-head">
+              <div style="display:flex; gap:8px; align-items:center;">
+                <span class="editor-title" contenteditable="true" spellcheck="false">אזור חדש</span>
+                <span class="delete-editor-btn" title="מחק אזור עריכה" style="cursor:pointer; color:var(--danger); font-size:12px;">✖</span>
+              </div>
+              <small class="editor-status-label">עריכה</small>
+            </div>
+            <div id="${uniqueId}" class="editor" contenteditable="true"></div>
+        `;
+        document.getElementById('mainGrid').appendChild(box);
+        attachEditorListeners(box.querySelector('.editor'));
+    });
+
+    // מחיקת אזור עריכה
+    document.getElementById('mainGrid').addEventListener('click', (e) => {
+        if (isLocked) return;
+        if (e.target.classList.contains('delete-editor-btn')) {
+            const boxes = document.querySelectorAll('#mainGrid .box');
+            if (boxes.length <= 1) {
+                showConfirm('שגיאה', 'לא ניתן למחוק את אזור העריכה האחרון.', null);
+                return;
+            }
+            const box = e.target.closest('.box');
+            const title = box.querySelector('.editor-title').textContent;
+            
+            showConfirm('מחיקת אזור עריכה', `האם אתה בטוח שברצונך למחוק את אזור "${title}" וכל תוכנו?`, () => {
+                box.remove();
+                
+                // עדכון העורך הפעיל אם במקרה המשתמש מחק את האזור שעבד עליו כרגע
+                if (activeEditor && !document.body.contains(activeEditor)) {
+                    activeEditor = document.querySelector('#mainGrid .editor');
+                }
+                
+                updateResizers();
+                updateAllTextBoxScales();
+            });
+        }
+    });
+
+    // --- העתקת עיצוב (Format Painter) ---
+    formatPainterBtn.addEventListener('click', () => {
+        if(isLocked || !activeEditor) return;
+        
+        if(painterStyle) { // כיבוי מברשת
+            painterStyle = null;
+            formatPainterBtn.classList.remove('active');
+            document.body.classList.remove('painter-active');
+            return;
+        }
+
+        const sel = window.getSelection();
+        if(!sel.rangeCount) return;
+        let node = sel.anchorNode;
+        if(node.nodeType === 3) node = node.parentNode;
+        
+        const comp = window.getComputedStyle(node);
+        painterStyle = {
+            fontName: comp.fontFamily,
+            fontSize: parseFloat(comp.fontSize),
+            color: comp.color,
+            bgColor: comp.backgroundColor !== 'rgba(0, 0, 0, 0)' ? comp.backgroundColor : 'transparent',
+            bold: comp.fontWeight >= 600 || comp.fontWeight === 'bold',
+            italic: comp.fontStyle === 'italic',
+            underline: comp.textDecorationLine.includes('underline')
+        };
+        formatPainterBtn.classList.add('active');
+        document.body.classList.add('painter-active');
+    });
+
+
+    // --- הגדלה/הקטנה של פונט בפיקסלים ---
+    function applyFontSizePx(px) {
+      if (!activeEditor || isLocked) return;
+      restoreSelection();
+      document.execCommand('fontSize', false, '1');
+      const fontTags = activeEditor.querySelectorAll('font[size="1"]');
+      fontTags.forEach(tag => {
+        const span = document.createElement('span');
+        span.style.fontSize = px + 'px';
+        span.innerHTML = tag.innerHTML;
+        tag.parentNode.replaceChild(span, tag);
+      });
+      saveSelection();
+    }
+
+    function changeFontSize(delta) {
+      if (!activeEditor || isLocked) return;
+      restoreSelection();
+      const sel = window.getSelection();
+      if(!sel.rangeCount) return;
+      let node = sel.anchorNode;
+      if(node.nodeType === 3) node = node.parentNode;
+      
+      let currentSize = window.getComputedStyle(node).fontSize;
+      let px = parseFloat(currentSize) || 16;
+      let newPx = Math.max(10, Math.min(px + delta, 72));
+      applyFontSizePx(newPx);
+    }
+
+    // --- מרווח שורות ---
+    document.getElementById('lineHeightSelect').addEventListener('change', (e) => {
+      if (!activeEditor || isLocked) return;
+      restoreSelection();
+      const sel = window.getSelection();
+      if(!sel.rangeCount) return;
+      let node = sel.anchorNode;
+      if(node.nodeType === 3) node = node.parentNode;
+      
+      let block = node.closest('p, div, li, td, h1, h2, h3');
+      if (block && activeEditor.contains(block)) {
+          block.style.lineHeight = e.target.value;
+      } else {
+          activeEditor.style.lineHeight = e.target.value;
+      }
+      saveSelection();
+    });
+
+    // --- תמונות ---
+    document.getElementById('imageUploadInput').addEventListener('change', (e) => {
+        if(isLocked || !activeEditor) return;
+        const file = e.target.files[0];
+        if(file) {
+            const reader = new FileReader();
+            reader.onload = (re) => {
+                restoreSelection();
+                
+                // יצירת מבנה ה-HTML באמצעות DOM כדי למנוע קריסה של תמונות שוקלות הרבה
+                const div = document.createElement('div');
+                div.style.textAlign = 'center';
+                div.innerHTML = `<span class="img-wrapper" contenteditable="false"><img src="${re.target.result}" style="width: 100%; max-width: 100%; height: auto;" /></span>`;
+                
+                const sel = window.getSelection();
+                if (sel.rangeCount > 0) {
+                    const range = sel.getRangeAt(0);
+                    range.deleteContents();
+                    
+                    const br = document.createElement('br');
+                    const spacer = document.createTextNode('\u200B'); // רווח בלתי נראה למיקום הסמן
+                    
+                    const frag = document.createDocumentFragment();
+                    frag.appendChild(div);
+                    frag.appendChild(br);
+                    frag.appendChild(spacer);
+                    
+                    range.insertNode(frag);
+                    
+                    // העברת הסמן אל הרווח שמתחת לתמונה
+                    range.setStartAfter(spacer);
+                    range.collapse(true);
+                    sel.removeAllRanges();
+                    sel.addRange(range);
+                } else {
+                    activeEditor.appendChild(div);
+                    activeEditor.appendChild(document.createElement('br'));
+                }
+                
+                saveSelection();
+            };
+            reader.readAsDataURL(file);
+        }
+        e.target.value = ''; // איפוס
+    });
+
+    // --- קישורים ---
+    const linkModal = document.getElementById('linkModal');
+    const linkUrlInput = document.getElementById('linkUrlInput');
+
+    function openLinkModal() {
+        if (isLocked || !activeEditor) return;
+        saveSelection();
+        linkModal.style.display = 'flex';
+        linkUrlInput.focus();
+    }
+
+    document.getElementById('cancelLinkBtn').onclick = () => {
+        linkModal.style.display = 'none';
+        restoreSelection();
+    };
+
+    document.getElementById('confirmLinkBtn').onclick = () => {
+        const url = linkUrlInput.value;
+        linkModal.style.display = 'none';
+        if(url) {
+            restoreSelection();
+            document.execCommand('createLink', false, url);
+            saveSelection();
+        }
+        linkUrlInput.value = '';
+    };
+
+    // --- טבלאות וצבעי תאים ---
+    let currentCell = null;
+    let currentTable = null;
+
+    function checkTableContext() {
+      const sel = window.getSelection();
+      if(!sel.rangeCount || !activeEditor) return;
+      let node = sel.anchorNode;
+      if(node.nodeType === 3) node = node.parentNode;
+      
+      currentCell = node.closest('td, th');
+      currentTable = node.closest('table');
+      
+      const inTable = !!(currentCell && currentTable && activeEditor.contains(currentTable));
+      
+      document.querySelectorAll('.table-op-btn').forEach(btn => {
+          if (btn.tagName === 'BUTTON' || btn.tagName === 'INPUT') btn.disabled = !inTable;
+          if (btn.classList.contains('custom-color-btn')) btn.style.pointerEvents = inTable ? 'auto' : 'none';
+      });
+      document.getElementById('cellColorArea').style.opacity = inTable ? '1' : '0.5';
+    }
+
+    const tableModal = document.getElementById('tableModal');
+    const tableRowsInput = document.getElementById('tableRowsInput');
+    const tableColsInput = document.getElementById('tableColsInput');
+
+    function insertTablePrompt() {
+      if (isLocked || !activeEditor) return;
+      saveSelection();
+      tableModal.style.display = 'flex';
+      tableRowsInput.focus();
+    }
+
+    document.getElementById('cancelTableBtn').onclick = () => {
+      tableModal.style.display = 'none';
+      restoreSelection(); 
+    };
+
+    document.getElementById('confirmTableBtn').onclick = () => {
+      const rows = parseInt(tableRowsInput.value);
+      const cols = parseInt(tableColsInput.value);
+      tableModal.style.display = 'none';
+      
+      if(rows > 0 && cols > 0) {
+        let html = '<table style="width:100%; border-collapse: collapse; margin-bottom: 10px;"><tbody>';
+        for(let r=0; r<rows; r++){
+          html += '<tr>';
+          for(let c=0; c<cols; c++){
+            html += '<td style="border: 1px solid rgba(0,0,0,0.2); padding: 8px; min-width: 50px;">&nbsp;</td>';
+          }
+          html += '</tr>';
+        }
+        html += '</tbody></table><p><br></p>';
+        
+        restoreSelection();
+        applyCommand('insertHTML', html);
+      }
+    };
+
+    function addTableRow() {
+      if(!currentCell || isLocked) return;
+      const tr = currentCell.closest('tr');
+      const clone = tr.cloneNode(true);
+      Array.from(clone.cells).forEach(c => { c.innerHTML = '&nbsp;'; c.style.backgroundColor = 'transparent'; });
+      tr.parentNode.insertBefore(clone, tr.nextSibling);
+      saveSelection();
+    }
+
+    function delTableRow() {
+      if(!currentCell || isLocked) return;
+      currentCell.closest('tr').remove();
+      checkTableContext();
+      saveSelection();
+    }
+
+    function addTableCol() {
+      if(!currentCell || isLocked) return;
+      const idx = currentCell.cellIndex;
+      Array.from(currentTable.rows).forEach(row => {
+          const newTd = document.createElement(row.cells[0].tagName);
+          newTd.innerHTML = '&nbsp;';
+          newTd.style.cssText = "border: 1px solid rgba(0,0,0,0.2); padding: 8px; min-width: 50px;";
+          if(row.cells[idx]) row.insertBefore(newTd, row.cells[idx].nextSibling);
+          else row.appendChild(newTd);
+      });
+      saveSelection();
+    }
+
+    function delTableCol() {
+      if(!currentCell || isLocked) return;
+      const idx = currentCell.cellIndex;
+      Array.from(currentTable.rows).forEach(row => {
+          if(row.cells[idx]) row.cells[idx].remove();
+      });
+      checkTableContext();
+      saveSelection();
+    }
+
+    function applyTableCellColor(color) {
+        if(!currentCell || isLocked) return;
+        currentCell.style.backgroundColor = color;
+        saveSelection();
+    }
+
+    // --- מאזינים לסרגל הכלים ---
+    document.getElementById('toolbar').addEventListener('click', (e) => {
+      const btn = e.target.closest('.toolbtn');
+      if (btn && btn.dataset.cmd) {
+          if (btn.dataset.cmd === 'cut') {
+              // בדיקת הגנת תמונה בגזירה ידנית מסרגל הכלים
+              const sel = window.getSelection();
+              if (sel.rangeCount > 0 && !sel.isCollapsed && activeEditor && activeEditor.contains(sel.anchorNode)) {
+                  const range = sel.getRangeAt(0);
+                  const div = document.createElement('div');
+                  div.appendChild(range.cloneContents());
+                  if (div.querySelector('.img-wrapper') || div.querySelector('img')) {
+                      showConfirm('גזירת תוכן עם תמונה', 'הפעולה שניסית לבצע תגזור (ותמחק) תמונה. האם להמשיך?', () => {
+                          applyCommand(btn.dataset.cmd);
+                      });
+                      return; // עוצרים את הביצוע הרגיל
+                  }
+              }
+          }
+          applyCommand(btn.dataset.cmd);
+      }
+    });
+
+    document.getElementById('fontFamilySelect').addEventListener('change', (e) => applyCommand('fontName', e.target.value));
+    document.getElementById('fontSizeSelect').addEventListener('change', (e) => applyFontSizePx(e.target.value));
+    
+    // קסטומיזציית צבעים (מתוך גלגל הצבעים)
+    document.getElementById('customTextColorPicker').addEventListener('input', (e) => applyCommand('foreColor', e.target.value));
+    document.getElementById('customBgColorPicker').addEventListener('input', (e) => {
+        if (!document.execCommand('hiliteColor', false, e.target.value)) {
+            document.execCommand('backColor', false, e.target.value);
+        }
+    });
+    document.getElementById('customCellColorPicker').addEventListener('input', (e) => applyTableCellColor(e.target.value));
+
+    // הדבקה
+    document.getElementById('btnPaste').addEventListener('click', async () => {
+        if(isLocked || !activeEditor) return;
+        restoreSelection();
+        try {
+            const text = await navigator.clipboard.readText();
+            document.execCommand('insertText', false, text);
+        } catch(e) {
+            alert('הדפדפן חוסם קריאה אוטומטית מהלוח. אנא לחץ Ctrl+V כדי להדביק.');
+        }
+        saveSelection();
+    });
+
+    // --- ניהול נעילה וסיסמה ---
+    const pwdModal = document.getElementById('passwordModal');
+    const pwdInput = document.getElementById('passwordInput');
+    const pwdErr = document.getElementById('passwordErr');
+
+    document.getElementById('toggleLockBtn').onclick = () => {
+      pwdModal.style.display = 'flex';
+      pwdInput.value = '';
+      pwdErr.style.display = 'none';
+      pwdInput.focus();
+    };
+
+    document.getElementById('cancelPasswordBtn').onclick = () => pwdModal.style.display = 'none';
+
+    document.getElementById('confirmPasswordBtn').onclick = async () => {
+      const val = pwdInput.value;
+      const hash = await sha256(val);
+      
+      if (hash === HASH_KEY) {
+        toggleLock();
+        pwdModal.style.display = 'none';
+      } else {
+        pwdErr.style.display = 'block';
+      }
+    };
+
+    function toggleLock() {
+      isLocked = !isLocked;
+      document.body.classList.toggle('locked-mode', isLocked);
+      
+      // ביטול בחירת תמונה בעת נעילה
+      if(isLocked && activeResizeImg) {
+          activeResizeImg.classList.remove('img-selected');
+          activeResizeImg = null;
+          updateResizers();
+      }
+      
+      // ביטול בחירת אזור או צורה
+      deselectSvgShape();
+      if (selectedTB) {
+          selectedTB.classList.remove('tb-selected');
+          selectedTB = null;
+      }
+
+      document.getElementById('toolbarWrap').style.display = isLocked ? 'none' : 'block';
+      
+      // עדכון כל אזורי העריכה באופן דינמי
+      document.querySelectorAll('#mainGrid .box').forEach((box) => {
+        const el = box.querySelector('.editor');
+        const label = box.querySelector('.editor-status-label');
+        const title = box.querySelector('.editor-title');
+
+        if (el) el.contentEditable = !isLocked;
+        if (label) label.textContent = isLocked ? "נעול" : "עריכה";
+        if (title) {
+            title.contentEditable = !isLocked;
+            
+            // הסתרת אזורים ספציפיים שמיועדים לעריכה בלבד
+            if (title.textContent.trim().startsWith("הערות למצב עריכה")) {
+                box.style.display = isLocked ? 'none' : '';
+            } else {
+                box.style.display = ''; // מוודא ששאר התיבות מוצגות
+            }
+        }
+      });
+
+      // נעילת תיבות טקסט צפות
+      document.querySelectorAll('.tb-content').forEach(tb => {
+          tb.contentEditable = !isLocked;
+      });
+
+      document.getElementById('statusDot').className = `status-dot ${isLocked ? 'locked' : ''}`;
+      document.getElementById('statusText').textContent = isLocked ? "נעול לעריכה" : "פתוח לעריכה";
+      document.getElementById('toggleLockBtn').textContent = isLocked ? "🔓 פתח נעילה" : "🔒 נעל עריכה";
+    }
+    
+    // פונקציית עזר להגדרת מצב נעילה מפורש (שימושי לייצוא)
+    function setLockState(lock) {
+        if (isLocked !== lock) {
+            toggleLock();
+        }
+    }
+
+    async function sha256(message) {
+      const msgBuffer = new TextEncoder().encode(message);
+      const hashBuffer = await crypto.subtle.digest('SHA-256', msgBuffer);
+      const hashArray = Array.from(new Uint8Array(hashBuffer));
+      return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+    
+    // איתחול מעקב בחירה
+    document.addEventListener("selectionchange", saveSelection);
+
+    // --- טיפול בלחיצה על קישורים ---
+    document.addEventListener('click', (e) => {
+        const link = e.target.closest('a');
+        if (link && link.closest('.editor')) {
+            // אם העורך נעול, או שהמשתמש לוחץ על Ctrl/Cmd תוך כדי קליק בעריכה
+            if (isLocked || e.ctrlKey || e.metaKey) {
+                e.preventDefault();
+                window.open(link.href, '_blank', 'noopener,noreferrer');
+            } else {
+                // רמז למשתמש במעבר עכבר / קליק רגיל בעריכה
+                link.title = "החזק Ctrl (או Cmd) ולחץ כדי לפתוח את הקישור בחלון חדש";
+            }
+        }
+    });
+
+    // --- בחירת אלמנטים (תמונה / תיבות טקסט) ---
+    const resizerLeft = document.createElement('div');
+    resizerLeft.id = 'resizerLeft';
+    resizerLeft.className = 'img-resizer';
+    resizerLeft.style.display = 'none';
+    
+    const resizerRight = document.createElement('div');
+    resizerRight.id = 'resizerRight';
+    resizerRight.className = 'img-resizer';
+    resizerRight.style.display = 'none';
+
+    // יצירת כפתור מחיקה חכם לתמונות בלבד!
+    const resizerDelete = document.createElement('div');
+    resizerDelete.id = 'resizerDelete';
+    resizerDelete.className = 'img-delete-btn';
+    resizerDelete.innerHTML = '✖';
+    resizerDelete.title = 'מחק תמונה';
+    resizerDelete.style.display = 'none';
+    
+    document.body.appendChild(resizerLeft);
+    document.body.appendChild(resizerRight);
+    document.body.appendChild(resizerDelete);
+
+    resizerDelete.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+    });
+    
+    // מחיקת תמונה שומרת על חלון אישור מטעמי בטיחות!
+    resizerDelete.addEventListener('click', (e) => {
+        if (!activeResizeImg || isLocked) return;
+        saveSelection();
+        
+        const targetImg = activeResizeImg; 
+        
+        showConfirm('מחיקת תמונה', 'האם למחוק תמונה זו? (כל תיבות הטקסט והשרטוטים שעליה יימחקו גם כן)', () => {
+            const wrapper = targetImg.closest('.img-wrapper');
+            
+            if (wrapper) wrapper.remove();
+            else targetImg.remove();
+            
+            if (activeResizeImg === targetImg) {
+                activeResizeImg = null;
+                updateResizers();
+            }
+            saveSelection();
+        });
+    });
+
+    function updateResizers() {
+        if(!activeResizeImg || isLocked) {
+            resizerLeft.style.display = 'none';
+            resizerRight.style.display = 'none';
+            resizerDelete.style.display = 'none';
+            return;
+        }
+        const rect = activeResizeImg.getBoundingClientRect();
+        // מיקום הידיות בפינות התחתונות של התמונה
+        resizerLeft.style.left = (window.scrollX + rect.left - 7) + 'px';
+        resizerLeft.style.top = (window.scrollY + rect.bottom - 7) + 'px';
+        resizerLeft.style.display = 'block';
+        
+        resizerRight.style.left = (window.scrollX + rect.right - 7) + 'px';
+        resizerRight.style.top = (window.scrollY + rect.bottom - 7) + 'px';
+        resizerRight.style.display = 'block';
+
+        // כפתור מחיקה בפינה השמאלית העליונה של התמונה
+        resizerDelete.style.left = (window.scrollX + rect.left - 12) + 'px';
+        resizerDelete.style.top = (window.scrollY + rect.top - 12) + 'px';
+        resizerDelete.style.display = 'flex';
+    }
+
+    // בחירת אלמנטים בעת לחיצה עליהם
+    document.addEventListener('mousedown', (e) => {
+        if(isLocked) return;
+        
+        // 1. טיפול בבחירת תיבת טקסט צפה (לבחירה מפורשת כדי לאפשר מחיקה במקלדת)
+        const tb = e.target.closest('.floating-textbox');
+        if (tb && !e.target.closest('.tb-content')) {
+            // אם לחצנו על גבול או כותרת התיבה, נסמן אותה
+            if (selectedTB && selectedTB !== tb) selectedTB.classList.remove('tb-selected');
+            selectedTB = tb;
+            tb.classList.add('tb-selected');
+            deselectSvgShape(); // נבטל שרטוט אם נבחר
+        } else {
+            // אם לחצנו בחוץ או בתוך אזור הטקסט לעריכה, נבטל את סימון התיבה האובייקטיבית
+            if (selectedTB && !e.target.closest('.tb-delete')) {
+                selectedTB.classList.remove('tb-selected');
+                selectedTB = null;
+            }
+        }
+
+        if(e.target === resizerLeft || e.target === resizerRight || e.target === resizerDelete) return;
+        if(e.target.closest('#toolbarWrap')) return; // שומר על בחירת התמונה בלחיצה על הסרגל
+        if(e.target.closest('.floating-textbox')) return; // שומר על הבחירת התמונה כשעורכים את תיבת הטקסט
+        if(e.target.closest('.modal-backdrop')) return; // קריטי: שומר על הבחירה כשלוחצים על כפתורים בחלון קופץ
+        
+        // אם אנחנו במצב שרטוט, קליק על מעטפת תמונה יתחיל שרטוט ולכן לא נסמן את התמונה
+        if (currentDrawTool && e.target.closest('.img-wrapper')) return;
+
+        let img = null;
+        if (e.target.tagName === 'IMG' && e.target.closest('.editor')) {
+            img = e.target;
+        }
+
+        if (img) {
+            if (activeResizeImg && activeResizeImg !== img) activeResizeImg.classList.remove('img-selected');
+            activeResizeImg = img;
+            activeResizeImg.classList.add('img-selected');
+            updateResizers();
+        } else {
+            if (activeResizeImg) {
+                activeResizeImg.classList.remove('img-selected');
+                activeResizeImg = null;
+                updateResizers();
+            }
+        }
+    });
+
+    // התחלת מתיחה
+    function startImgResize(e, isLeft) {
+        e.preventDefault(); // מונע בחירת טקסט בטעות בזמן גרירה
+        if(!activeResizeImg || isLocked) return;
+        imgStartX = e.clientX;
+        imgStartWidth = activeResizeImg.getBoundingClientRect().width;
+        if(isLeft) isResizingLeft = true;
+        else isResizingRight = true;
+    }
+
+    resizerLeft.addEventListener('mousedown', (e) => startImgResize(e, true));
+    resizerRight.addEventListener('mousedown', (e) => startImgResize(e, false));
+
+    // עדכון רוחב התמונה בזמן גרירת העכבר
+    window.addEventListener('mousemove', (e) => {
+        if(!activeResizeImg || isLocked) return;
+        if(isResizingLeft) {
+            const diff = imgStartX - e.clientX; // גרירה שמאלה מגדילה רוחב (התאמה ל-RTL)
+            activeResizeImg.style.width = Math.max(30, imgStartWidth + diff) + 'px';
+            activeResizeImg.style.height = 'auto'; // שמירה על פרופורציות
+            updateResizers();
+            updateAllTextBoxScales();
+        } else if (isResizingRight) {
+            const diff = e.clientX - imgStartX; // גרירה ימינה מגדילה רוחב
+            activeResizeImg.style.width = Math.max(30, imgStartWidth + diff) + 'px';
+            activeResizeImg.style.height = 'auto';
+            updateResizers();
+            updateAllTextBoxScales();
+        }
+    });
+
+    // סיום מתיחה
+    window.addEventListener('mouseup', () => {
+        if(isResizingLeft || isResizingRight) {
+            isResizingLeft = false;
+            isResizingRight = false;
+            saveSelection();
+        }
+    });
+
+    // עדכון מיקום הידיות גם בזמן גלילה כדי שלא יברחו
+    window.addEventListener('resize', () => {
+        updateResizers();
+        updateAllTextBoxScales();
+    });
+    window.addEventListener('scroll', updateResizers);
+
+    // --- פונקציה חכמה לחישוב קנה המידה של תיבות טקסט ביחס לתמונה ---
+    function updateAllTextBoxScales() {
+        document.querySelectorAll('.img-wrapper').forEach(wrapper => {
+            const img = wrapper.querySelector('img');
+            if (!img) return;
+            const currentWidth = img.getBoundingClientRect().width;
+            if (currentWidth === 0) return; // לא מרונדר
+            
+            wrapper.querySelectorAll('.floating-textbox').forEach(tb => {
+                let baseWidth = parseFloat(tb.dataset.baseWidth);
+                if (!baseWidth) {
+                    baseWidth = currentWidth;
+                    tb.dataset.baseWidth = baseWidth;
+                }
+                const scale = currentWidth / baseWidth;
+                tb.style.setProperty('--tb-scale', scale);
+            });
+        });
+    }
+
+    // --- גרירת תיבות טקסט צפות ---
+    let isDraggingTB = false;
+    let currentTB = null;
+    let tbOffsetX = 0, tbOffsetY = 0;
+
+    document.addEventListener('mousemove', (e) => {
+        if (!isDraggingTB || !currentTB || isLocked) return;
+        
+        const wrapper = currentTB.closest('.img-wrapper');
+        if (wrapper) {
+            // תנועה יחסית באחוזים בתוך גבולות התמונה (מותאם ל-RTL ולמניעת קפיצות)
+            const rect = wrapper.getBoundingClientRect();
+            
+            // חישוב המרחק ביחס לקצה הימני של התמונה במקום השמאלי
+            let newRightPx = rect.right - e.clientX - tbOffsetX;
+            let newTopPx = e.clientY - rect.top - tbOffsetY;
+            
+            let rightPct = (newRightPx / rect.width) * 100;
+            let topPct = (newTopPx / rect.height) * 100;
+            
+            // הגבלת גבולות כדי שהתיבה לא תברח מחוץ לתמונה
+            rightPct = Math.max(0, Math.min(rightPct, 95));
+            topPct = Math.max(0, Math.min(topPct, 90));
+
+            currentTB.style.right = rightPct + '%';
+            currentTB.style.left = 'auto'; // ביטול ה-left כדי שלא יתנגש
+            currentTB.style.top = topPct + '%';
+        }
+    });
+
+    document.addEventListener('mouseup', () => {
+        if (isDraggingTB) {
+            isDraggingTB = false;
+            currentTB = null;
+            saveSelection();
+        }
+    });
+
+    function insertTextBox() {
+        if (isLocked || !activeEditor) return;
+        
+        if (!activeResizeImg) {
+            showConfirm('שגיאה בהוספת תיבה', 'אנא בחר תמונה (על ידי לחיצה עליה) לפני הוספת תיבת טקסט עליה.', null);
+            return;
+        }
+
+        // עוטפים את התמונה במעטפת כדי שנוכל להצמיד אליה את התיבה (במידה ולא עטופה עדיין)
+        let wrapper = activeResizeImg.closest('.img-wrapper');
+        if (!wrapper) {
+            wrapper = document.createElement('span');
+            wrapper.className = 'img-wrapper';
+            wrapper.contentEditable = "false"; // המעטפת פועלת כבלוק אחיד
+            activeResizeImg.parentNode.insertBefore(wrapper, activeResizeImg);
+            wrapper.appendChild(activeResizeImg);
+        }
+
+        const uniqueId = 'tb-' + Date.now() + Math.floor(Math.random() * 1000);
+        
+        const tb = document.createElement('div');
+        tb.className = 'floating-textbox';
+        
+        // קביעת בסיס הרוחב כדי שהתיבה תדע מאיזה גודל היא מתחילה את חייה (100% שלה)
+        const initialImgWidth = activeResizeImg.getBoundingClientRect().width;
+        tb.dataset.baseWidth = initialImgWidth;
+        tb.style.setProperty('--tb-scale', 1);
+
+        // ממקמים את התיבה במיקום יחסי התחלתי על גבי התמונה (הפעם מימין בגלל עברית)
+        tb.style.right = '10%';
+        tb.style.left = 'auto';
+        tb.style.top = '10%';
+        
+        tb.innerHTML = `
+            <div class="tb-header">
+                <span class="tb-drag" title="גרור אותי">✋</span>
+                <span class="tb-delete" title="מחק תיבה">❌</span>
+            </div>
+            <div class="tb-content" id="${uniqueId}" contenteditable="true">הקלד כאן...</div>
+        `;
+        
+        const delBtn = tb.querySelector('.tb-delete');
+        delBtn.addEventListener('mousedown', (e) => {
+            e.preventDefault(); 
+            e.stopPropagation();
+        });
+        
+        // מחיקה מיידית וחלקה עבור תיבת טקסט - ללא חלון אישור!
+        delBtn.addEventListener('click', (e) => {
+            if (selectedTB === tb) selectedTB = null;
+            tb.remove();
+            saveSelection();
+        });
+
+        const dragBtn = tb.querySelector('.tb-drag');
+        dragBtn.addEventListener('mousedown', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            isDraggingTB = true;
+            currentTB = tb;
+            
+            // סימון התיבה הנבחרת בעת גרירה
+            if (selectedTB && selectedTB !== tb) selectedTB.classList.remove('tb-selected');
+            selectedTB = tb;
+            tb.classList.add('tb-selected');
+            deselectSvgShape();
+
+            const rect = tb.getBoundingClientRect();
+            // ב-RTL (עברית) אנחנו מחשבים את מרווח הגרירה מהצד הימני של התיבה!
+            tbOffsetX = rect.right - e.clientX;
+            tbOffsetY = e.clientY - rect.top;
+        });
+
+        // הוספת התיבה ישירות לתוך מעטפת התמונה!
+        wrapper.appendChild(tb);
+        
+        saveSelection();
+        
+        setTimeout(() => {
+            const content = document.getElementById(uniqueId);
+            if (content) {
+                content.focus();
+                document.execCommand('selectAll', false, null);
+            }
+        }, 50);
+    }
+
+    // --- מערכת שרטוט (Drawing System) ---
+    let currentDrawTool = null; // 'freehand', 'line', 'arrow', 'rect', 'circle', 'fillRect', 'fillCircle', 'select', 'bus'
+    let drawColor = '#ff4d6d';
+    let drawThickness = 4;
+    let selectedSvgShapes = [];
+    let isDrawingSvg = false;
+    let currentSvgShape = null;
+    let drawStartPt = null;
+    let currentSvgLayer = null;
+    
+    // משתנים לגרירת צורות
+    let isDraggingSvgShape = false;
+    let svgDragStartPt = null;
+    let svgDragInitialTransforms = new Map();
+
+    document.getElementById('customDrawColorPicker').addEventListener('input', (e) => {
+        drawColor = e.target.value;
+        updateSelectedShapeStyle();
+    });
+
+    document.getElementById('drawThickness').addEventListener('change', (e) => {
+        drawThickness = e.target.value;
+        updateSelectedShapeStyle();
+    });
+
+    function updateSelectedShapeStyle() {
+        if (selectedSvgShapes.length > 0) {
+            selectedSvgShapes.forEach(shape => {
+                if (shape.getAttribute('data-is-bus') === 'true') {
+                    const paths = shape.querySelector('.bus-paths');
+                    if (paths) paths.setAttribute('fill', drawColor);
+                } else {
+                    const isFilled = shape.getAttribute('data-filled') === 'true';
+                    if (isFilled) {
+                        shape.setAttribute('fill', drawColor);
+                    } else {
+                        shape.setAttribute('stroke', drawColor);
+                        shape.setAttribute('stroke-width', drawThickness);
+                        
+                        // עדכון דינמי של ראש החץ בעת שינוי עובי או צבע
+                        if (shape.getAttribute('data-is-arrow') === 'true') {
+                            const x1 = parseFloat(shape.getAttribute('data-x1'));
+                            const y1 = parseFloat(shape.getAttribute('data-y1'));
+                            const x2 = parseFloat(shape.getAttribute('data-x2'));
+                            const y2 = parseFloat(shape.getAttribute('data-y2'));
+                            
+                            const dx = x2 - x1;
+                            const dy = y2 - y1;
+                            const angle = Math.atan2(dy, dx);
+                            const headlen = 10 + parseFloat(drawThickness) * 2; 
+                            
+                            const p1x = x2 - headlen * Math.cos(angle - Math.PI / 6);
+                            const p1y = y2 - headlen * Math.sin(angle - Math.PI / 6);
+                            const p2x = x2 - headlen * Math.cos(angle + Math.PI / 6);
+                            const p2y = y2 - headlen * Math.sin(angle + Math.PI / 6);
+                            
+                            const d = `M ${x1} ${y1} L ${x2} ${y2} M ${p1x} ${p1y} L ${x2} ${y2} L ${p2x} ${p2y}`;
+                            shape.setAttribute('d', d);
+                        }
+                    }
+                }
+            });
+            saveSelection();
+        }
+    }
+
+    // בחירת כלי שרטוט
+    document.querySelectorAll('.draw-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            if (isLocked || !activeEditor) return;
+            const tool = btn.dataset.tool;
+            
+            // בדיקה האם לחצו שוב על אותו כפתור שכבר פעיל (כדי לכבות אותו)
+            if (btn.classList.contains('active')) {
+                currentDrawTool = null;
+                btn.classList.remove('active');
+                document.body.classList.remove('drawing-mode');
+            } else {
+                // הדלקת כלי הציור
+                document.querySelectorAll('.draw-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                currentDrawTool = tool;
+
+                document.body.classList.add('drawing-mode');
+                deselectSvgShape(); // ביטול בחירת צורה קיימת
+                
+                // ביטול בחירת תמונה אם נבחרה, כדי שהידיות לא יפריעו לציור
+                if (activeResizeImg) {
+                    activeResizeImg.classList.remove('img-selected');
+                    activeResizeImg = null;
+                    updateResizers();
+                }
+            }
+        });
+    });
+
+    // המרת קואורדינטות לפיקסלים יחסיים של ה-SVG
+    function getSvgPoint(svg, clientX, clientY) {
+        const pt = svg.createSVGPoint();
+        pt.x = clientX;
+        pt.y = clientY;
+        return pt.matrixTransform(svg.getScreenCTM().inverse());
+    }
+
+    // יצירת שכבת שרטוט לתמונה אם היא לא קיימת
+    function ensureSvgLayer(wrapper) {
+        let svg = wrapper.querySelector('svg.draw-layer');
+        if (!svg) {
+            const img = wrapper.querySelector('img');
+            svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+            svg.setAttribute('class', 'draw-layer');
+            // שימוש במידות המקוריות של התמונה כדי לשמור על פרופורציות מושלמות בכיווץ
+            const w = img.naturalWidth || 1000;
+            const h = img.naturalHeight || 1000;
+            svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+            svg.setAttribute('preserveAspectRatio', 'none');
+            wrapper.appendChild(svg);
+        }
+        return svg;
+    }
+
+    function selectSvgShape(shape, isMultiSelect = false) {
+        if (isMultiSelect) {
+            // ביטול בחירה אם הצורה כבר מסומנת (Toggle)
+            if (selectedSvgShapes.includes(shape)) {
+                shape.classList.remove('svg-shape-selected');
+                selectedSvgShapes = selectedSvgShapes.filter(s => s !== shape);
+                if (selectedSvgShapes.length === 0) {
+                    document.getElementById('deleteDrawBtn').disabled = true;
+                    document.getElementById('dupDrawBtn').disabled = true;
+                }
+                return;
+            }
+        } else {
+            // במצב לחיצה רגילה - נבטל בחירת צורות אחרות (אלא אם לחצנו על צורה שכבר בקבוצה)
+            if (!selectedSvgShapes.includes(shape)) {
+                deselectSvgShape();
+            }
+        }
+
+        if (!selectedSvgShapes.includes(shape)) {
+            selectedSvgShapes.push(shape);
+            shape.classList.add('svg-shape-selected');
+        }
+        
+        document.getElementById('deleteDrawBtn').disabled = false;
+        document.getElementById('dupDrawBtn').disabled = false;
+
+        // עדכון הכלים שיתאימו לצורה האחרונה שנבחרה
+        if (shape.getAttribute('data-is-bus') === 'true') {
+            const paths = shape.querySelector('.bus-paths');
+            drawColor = paths ? paths.getAttribute('fill') : drawColor;
+        } else {
+            const isFilled = shape.getAttribute('data-filled') === 'true';
+            drawColor = isFilled ? shape.getAttribute('fill') : shape.getAttribute('stroke');
+            drawThickness = shape.getAttribute('stroke-width') || 4;
+            
+            document.getElementById('drawThickness').value = drawThickness;
+        }
+        document.getElementById('customDrawColorPicker').value = drawColor;
+    }
+
+    function deselectSvgShape() {
+        selectedSvgShapes.forEach(shape => shape.classList.remove('svg-shape-selected'));
+        selectedSvgShapes = [];
+        document.getElementById('deleteDrawBtn').disabled = true;
+        document.getElementById('dupDrawBtn').disabled = true;
+    }
+
+    // מאזיני עכבר לשרטוט
+    document.addEventListener('mousedown', (e) => {
+        if (isLocked) return;
+
+        // בחירה של צורה קיימת (אם לא במצב ציור)
+        if (!currentDrawTool) {
+            if(e.target.closest('.modal-backdrop')) return; // הגנה חכמה למניעת ביטול בחירה בעת לחיצה על כפתור בחלון הקופץ!
+            const shape = e.target.closest('.draw-layer > *');
+            if (shape) {
+                e.preventDefault();
+                e.stopPropagation();
+                
+                // תמיכה בבחירה מרובה עם Shift
+                if (e.shiftKey) {
+                    selectSvgShape(shape, true);
+                } else if (!selectedSvgShapes.includes(shape)) {
+                    selectSvgShape(shape, false);
+                }
+                
+                // התחלת גרירה
+                if (selectedSvgShapes.includes(shape)) {
+                    isDraggingSvgShape = true;
+                    currentSvgLayer = shape.closest('svg');
+                    svgDragStartPt = getSvgPoint(currentSvgLayer, e.clientX, e.clientY);
+                    
+                    // שמירת מיקומים התחלתיים לכל הצורות הנבחרות
+                    svgDragInitialTransforms.clear();
+                    selectedSvgShapes.forEach(s => {
+                        svgDragInitialTransforms.set(s, {
+                            tx: parseFloat(s.getAttribute('data-tx') || 0),
+                            ty: parseFloat(s.getAttribute('data-ty') || 0)
+                        });
+                    });
+                }
+                
+                // נבטל בחירת תיבת טקסט אם הייתה
+                if (selectedTB) {
+                    selectedTB.classList.remove('tb-selected');
+                    selectedTB = null;
+                }
+                
+                return;
+            } else if (!e.target.closest('#toolbarWrap')) {
+                deselectSvgShape();
+            }
+        }
+
+        // התחלת ציור
+        if (currentDrawTool) {
+            let wrapper = e.target.closest('.img-wrapper');
+            
+            // עטיפה אוטומטית אם לחצו על תמונה ישנה שלא עטופה
+            if (!wrapper && e.target.tagName === 'IMG' && e.target.closest('.editor')) {
+                wrapper = document.createElement('span');
+                wrapper.className = 'img-wrapper';
+                wrapper.contentEditable = "false";
+                e.target.parentNode.insertBefore(wrapper, e.target);
+                wrapper.appendChild(e.target);
+            }
+
+            if (wrapper) {
+                e.preventDefault();
+                isDrawingSvg = true;
+                currentSvgLayer = ensureSvgLayer(wrapper);
+                drawStartPt = getSvgPoint(currentSvgLayer, e.clientX, e.clientY);
+
+                const ns = "http://www.w3.org/2000/svg";
+                if (currentDrawTool === 'freehand') {
+                    currentSvgShape = document.createElementNS(ns, 'path');
+                    currentSvgShape.setAttribute('d', `M ${drawStartPt.x} ${drawStartPt.y}`);
+                    currentSvgShape.setAttribute('fill', 'none');
+                    currentSvgShape.setAttribute('stroke-linejoin', 'round');
+                    currentSvgShape.setAttribute('stroke-linecap', 'round');
+                    currentSvgShape.setAttribute('data-filled', 'false');
+                } else if (currentDrawTool === 'line') {
+                    currentSvgShape = document.createElementNS(ns, 'line');
+                    currentSvgShape.setAttribute('x1', drawStartPt.x);
+                    currentSvgShape.setAttribute('y1', drawStartPt.y);
+                    currentSvgShape.setAttribute('x2', drawStartPt.x);
+                    currentSvgShape.setAttribute('y2', drawStartPt.y);
+                    currentSvgShape.setAttribute('data-filled', 'false');
+                } else if (currentDrawTool === 'arrow') {
+                    currentSvgShape = document.createElementNS(ns, 'path');
+                    currentSvgShape.setAttribute('d', `M ${drawStartPt.x} ${drawStartPt.y} L ${drawStartPt.x} ${drawStartPt.y}`);
+                    currentSvgShape.setAttribute('fill', 'none');
+                    currentSvgShape.setAttribute('stroke-linejoin', 'round');
+                    currentSvgShape.setAttribute('stroke-linecap', 'round');
+                    currentSvgShape.setAttribute('data-filled', 'false');
+                    currentSvgShape.setAttribute('data-is-arrow', 'true');
+                    currentSvgShape.setAttribute('data-x1', drawStartPt.x);
+                    currentSvgShape.setAttribute('data-y1', drawStartPt.y);
+                } else if (currentDrawTool === 'select') {
+                    // יצירת תיבת הבחירה עצמה
+                    currentSvgShape = document.createElementNS(ns, 'rect');
+                    currentSvgShape.setAttribute('class', 'selection-box-temp');
+                    currentSvgShape.setAttribute('x', drawStartPt.x);
+                    currentSvgShape.setAttribute('y', drawStartPt.y);
+                    currentSvgShape.setAttribute('width', 0);
+                    currentSvgShape.setAttribute('height', 0);
+                    currentSvgShape.setAttribute('fill', 'rgba(124, 92, 255, 0.2)');
+                    currentSvgShape.setAttribute('stroke', 'var(--accent)');
+                    currentSvgShape.setAttribute('stroke-width', '1');
+                    currentSvgShape.setAttribute('stroke-dasharray', '5,5');
+                    currentSvgShape.setAttribute('data-is-select-box', 'true');
+                } else if (currentDrawTool === 'bus') {
+                    currentSvgShape = document.createElementNS(ns, 'g');
+                    currentSvgShape.setAttribute('data-is-bus', 'true');
+                    
+                    const innerSvg = document.createElementNS(ns, 'svg');
+                    innerSvg.setAttribute('viewBox', '0 0 580 580');
+                    innerSvg.setAttribute('preserveAspectRatio', 'none');
+                    innerSvg.setAttribute('class', 'bus-inner-svg');
+                    innerSvg.setAttribute('x', drawStartPt.x);
+                    innerSvg.setAttribute('y', drawStartPt.y);
+                    innerSvg.setAttribute('width', 0);
+                    innerSvg.setAttribute('height', 0);
+                    
+                    const bgCircle = document.createElementNS(ns, 'circle');
+                    bgCircle.setAttribute('cx', '290');
+                    bgCircle.setAttribute('cy', '290');
+                    bgCircle.setAttribute('r', '260');
+                    bgCircle.setAttribute('fill', 'white');
+                    
+                    const pathGroup = document.createElementNS(ns, 'g');
+                    const activeBtn = document.querySelector('.draw-btn.active');
+                    const busColor = (activeBtn && activeBtn.dataset.defaultColor) ? activeBtn.dataset.defaultColor : drawColor;
+                    pathGroup.setAttribute('fill', busColor);
+                    pathGroup.setAttribute('class', 'bus-paths');
+                    
+                    const pathsD = [
+                        "m289.075 74.971c.53 0 1.08.021 1.616.025.539-.004 1.082-.025 1.615-.025z",
+                        "m400.596 94.753c-21.278-8.867-72.277-19.462-109.904-19.758-37.625.298-88.604 10.892-109.88 19.758-21.582 8.993-35.975 17.989-40.471 40.47l-16.183 124.644v171.725h27.886v26.933c0 32.837 48.036 32.837 48.036 0v-26.933h88.727.27 92.228v26.933c0 32.837 48.062 32.837 48.062 0v-26.933h27.886v-171.725l-16.183-124.644c-4.5-22.48-18.892-31.477-40.474-40.47zm-178.409 11.703h66.888 70.144c13.489 0 13.489 20.223 0 20.223h-70.291-66.741c-13.489 0-13.489-20.223 0-20.223zm-46.102 271.298c-12.729 0-23.063-10.311-23.063-23.039s10.333-23.063 23.063-23.063 23.039 10.332 23.039 23.063-10.309 23.039-23.039 23.039zm112.99-104.764h-122.269c-11.97 0-14.469-8.596-13.294-17.261l12.608-90.392c1.73-10.982 5.435-18.215 19.685-18.215h103.123 106.648c14.25 0 17.979 7.233 19.709 18.215l12.608 90.392c1.176 8.665-1.349 17.261-13.318 17.261zm116.246 104.764c-12.729 0-23.063-10.311-23.063-23.039s10.334-23.063 23.063-23.063 23.038 10.332 23.038 23.063-10.309 23.039-23.038 23.039z",
+                        "m492.577 87.888c-53.986-53.986-125.764-83.718-202.111-83.718s-148.126 29.731-202.112 83.718c-53.986 53.986-83.718 125.764-83.718 202.112s29.731 148.126 83.717 202.112c53.986 53.985 125.764 83.717 202.112 83.717 76.349 0 148.125-29.731 202.111-83.717 53.985-53.986 83.717-125.765 83.717-202.112s-29.73-148.126-83.716-202.112zm-202.111 462.804c-143.746 0-260.692-116.946-260.692-260.692s116.946-260.692 260.692-260.692c143.745 0 260.691 116.946 260.691 260.692s-116.946 260.692-260.691 260.692z"
+                    ];
+                    
+                    pathsD.forEach(d => {
+                        const p = document.createElementNS(ns, 'path');
+                        p.setAttribute('d', d);
+                        pathGroup.appendChild(p);
+                    });
+                    
+                    innerSvg.appendChild(bgCircle);
+                    innerSvg.appendChild(pathGroup);
+                    currentSvgShape.appendChild(innerSvg);
+
+                } else if (currentDrawTool === 'rect' || currentDrawTool === 'fillRect') {
+                    currentSvgShape = document.createElementNS(ns, 'rect');
+                    currentSvgShape.setAttribute('x', drawStartPt.x);
+                    currentSvgShape.setAttribute('y', drawStartPt.y);
+                    currentSvgShape.setAttribute('width', 0);
+                    currentSvgShape.setAttribute('height', 0);
+                    
+                    if (currentDrawTool === 'fillRect') {
+                        currentSvgShape.setAttribute('fill', drawColor);
+                        currentSvgShape.setAttribute('stroke', 'transparent');
+                        currentSvgShape.setAttribute('data-filled', 'true');
+                    } else {
+                        currentSvgShape.setAttribute('fill', 'transparent');
+                        currentSvgShape.setAttribute('data-filled', 'false');
+                    }
+                } else if (currentDrawTool === 'circle' || currentDrawTool === 'fillCircle') {
+                    currentSvgShape = document.createElementNS(ns, 'ellipse');
+                    currentSvgShape.setAttribute('cx', drawStartPt.x);
+                    currentSvgShape.setAttribute('cy', drawStartPt.y);
+                    currentSvgShape.setAttribute('rx', 0);
+                    currentSvgShape.setAttribute('ry', 0);
+                    
+                    if (currentDrawTool === 'fillCircle') {
+                        currentSvgShape.setAttribute('fill', drawColor);
+                        currentSvgShape.setAttribute('stroke', 'transparent');
+                        currentSvgShape.setAttribute('data-filled', 'true');
+                    } else {
+                        currentSvgShape.setAttribute('fill', 'transparent');
+                        currentSvgShape.setAttribute('data-filled', 'false');
+                    }
+                }
+
+                if (currentSvgShape.getAttribute('data-filled') === 'false' && currentSvgShape.getAttribute('data-is-bus') !== 'true' && currentDrawTool !== 'select') {
+                    currentSvgShape.setAttribute('stroke', drawColor);
+                    currentSvgShape.setAttribute('stroke-width', drawThickness);
+                }
+                
+                if (currentSvgShape.getAttribute('data-is-bus') !== 'true' && currentDrawTool !== 'select') {
+                    currentSvgShape.setAttribute('vector-effect', 'non-scaling-stroke');
+                }
+
+                currentSvgLayer.appendChild(currentSvgShape);
+            }
+        }
+    });
+
+    document.addEventListener('mousemove', (e) => {
+        // גרירת צורה קיימת
+        if (isDraggingSvgShape && selectedSvgShapes.length > 0 && currentSvgLayer && !isLocked) {
+            const pt = getSvgPoint(currentSvgLayer, e.clientX, e.clientY);
+            const dx = pt.x - svgDragStartPt.x;
+            const dy = pt.y - svgDragStartPt.y;
+            
+            selectedSvgShapes.forEach(shape => {
+                const initial = svgDragInitialTransforms.get(shape);
+                if (initial) {
+                    const newTx = initial.tx + dx;
+                    const newTy = initial.ty + dy;
+                    shape.setAttribute('data-tx', newTx);
+                    shape.setAttribute('data-ty', newTy);
+                    shape.setAttribute('transform', `translate(${newTx}, ${newTy})`);
+                }
+            });
+            return;
+        }
+
+        if (!isDrawingSvg || !currentSvgShape || !currentSvgLayer) return;
+
+        const pt = getSvgPoint(currentSvgLayer, e.clientX, e.clientY);
+
+        if (currentDrawTool === 'freehand') {
+            const d = currentSvgShape.getAttribute('d');
+            currentSvgShape.setAttribute('d', `${d} L ${pt.x} ${pt.y}`);
+        } else if (currentDrawTool === 'line') {
+            currentSvgShape.setAttribute('x2', pt.x);
+            currentSvgShape.setAttribute('y2', pt.y);
+        } else if (currentDrawTool === 'arrow') {
+            const x1 = drawStartPt.x;
+            const y1 = drawStartPt.y;
+            const x2 = pt.x;
+            const y2 = pt.y;
+            
+            // שומרים קואורדינטות בסיס כדי שנוכל לעדכן את העובי בעתיד
+            currentSvgShape.setAttribute('data-x2', x2);
+            currentSvgShape.setAttribute('data-y2', y2);
+            
+            // טריגונומטריה לחישוב זווית ראש החץ
+            const dx = x2 - x1;
+            const dy = y2 - y1;
+            const angle = Math.atan2(dy, dx);
+            const headlen = 10 + parseFloat(drawThickness) * 2; // גודל הראש יחסי לעובי הקו
+            
+            const p1x = x2 - headlen * Math.cos(angle - Math.PI / 6);
+            const p1y = y2 - headlen * Math.sin(angle - Math.PI / 6);
+            const p2x = x2 - headlen * Math.cos(angle + Math.PI / 6);
+            const p2y = y2 - headlen * Math.sin(angle + Math.PI / 6);
+            
+            // ציור הקו + ציור של "וי" לראש החץ
+            const d = `M ${x1} ${y1} L ${x2} ${y2} M ${p1x} ${p1y} L ${x2} ${y2} L ${p2x} ${p2y}`;
+            currentSvgShape.setAttribute('d', d);
+            
+        } else if (currentDrawTool === 'rect' || currentDrawTool === 'fillRect' || currentDrawTool === 'bus' || currentDrawTool === 'select') {
+            const x = Math.min(drawStartPt.x, pt.x);
+            const y = Math.min(drawStartPt.y, pt.y);
+            const w = Math.abs(pt.x - drawStartPt.x);
+            const h = Math.abs(pt.y - drawStartPt.y);
+            
+            const targetShape = currentDrawTool === 'bus' ? currentSvgShape.querySelector('.bus-inner-svg') : currentSvgShape;
+            
+            if (targetShape) {
+                targetShape.setAttribute('x', x);
+                targetShape.setAttribute('y', y);
+                targetShape.setAttribute('width', w);
+                targetShape.setAttribute('height', h);
+            }
+        } else if (currentDrawTool === 'circle' || currentDrawTool === 'fillCircle') {
+            const rx = Math.abs(pt.x - drawStartPt.x);
+            const ry = Math.abs(pt.y - drawStartPt.y);
+            currentSvgShape.setAttribute('rx', rx);
+            currentSvgShape.setAttribute('ry', ry);
+        }
+    });
+
+    document.addEventListener('mouseup', (e) => {
+        if (isDraggingSvgShape) {
+            isDraggingSvgShape = false;
+            saveSelection();
+        }
+        
+        if (isDrawingSvg) {
+            isDrawingSvg = false;
+            
+            // תוספת: גודל ברירת מחדל לאוטובוס (התנהגות של "חותמת")
+            if (currentDrawTool === 'bus' && currentSvgShape) {
+                const inner = currentSvgShape.querySelector('.bus-inner-svg');
+                if (inner) {
+                    const w = parseFloat(inner.getAttribute('width') || '0');
+                    // אם המשתמש רק לחץ בלי לגרור (או גרר ממש מעט)
+                    if (w < 10) {
+                        inner.setAttribute('width', 80);
+                        inner.setAttribute('height', 80);
+                        // ממרכז את האוטובוס סביב נקודת הלחיצה
+                        inner.setAttribute('x', drawStartPt.x - 40);
+                        inner.setAttribute('y', drawStartPt.y - 40);
+                    }
+                }
+            }
+
+            if (currentDrawTool === 'select' && currentSvgShape) {
+                // לקיחת קואורדינטות הבחירה לפני מחיקת התיבה
+                const selX = parseFloat(currentSvgShape.getAttribute('x'));
+                const selY = parseFloat(currentSvgShape.getAttribute('y'));
+                const selW = parseFloat(currentSvgShape.getAttribute('width'));
+                const selH = parseFloat(currentSvgShape.getAttribute('height'));
+                const selR = selX + selW;
+                const selB = selY + selH;
+
+                currentSvgShape.remove();
+                
+                // רק אם המשתמש באמת גרר ויצר תיבה (ולא סתם נתן קליק בטעות)
+                if (selW > 5 && selH > 5) {
+                    const topLevelShapes = Array.from(currentSvgLayer.children).filter(el => 
+                        el.tagName !== 'defs' && 
+                        el.getAttribute('data-is-select-box') !== 'true' && 
+                        el.tagName !== 'style'
+                    );
+                    
+                    const newSelection = [];
+                    topLevelShapes.forEach(shape => {
+                        const bbox = shape.getBBox();
+                        // חישוב המיקום האמיתי כולל הזזות (Gradients / Transforms) שבוצעו על הצורה
+                        const tx = parseFloat(shape.getAttribute('data-tx') || 0);
+                        const ty = parseFloat(shape.getAttribute('data-ty') || 0);
+                        const sx = bbox.x + tx;
+                        const sy = bbox.y + ty;
+                        const sr = sx + bbox.width;
+                        const sb = sy + bbox.height;
+
+                        // בדיקת חיתוך: האם הצורה נוגעת או נמצאת בתוך תיבת הבחירה?
+                        if (!(sr < selX || sx > selR || sb < selY || sy > selB)) {
+                            newSelection.push(shape);
+                        }
+                    });
+
+                    // ביטול בחירה קודמת אלא אם כן המשתמש לוחץ על Shift
+                    if (!e.shiftKey) {
+                        deselectSvgShape();
+                    }
+                    
+                    newSelection.forEach(shape => {
+                        if (!selectedSvgShapes.includes(shape)) {
+                            selectedSvgShapes.push(shape);
+                            shape.classList.add('svg-shape-selected');
+                        }
+                    });
+                    
+                    if (selectedSvgShapes.length > 0) {
+                        document.getElementById('deleteDrawBtn').disabled = false;
+                        document.getElementById('dupDrawBtn').disabled = false;
+                        
+                        // עדכון הצבע/עובי כדי שיתאימו לצורה האחרונה שנתפסה בבחירה
+                        const lastShape = selectedSvgShapes[selectedSvgShapes.length - 1];
+                        if (lastShape.getAttribute('data-is-bus') === 'true') {
+                            const paths = lastShape.querySelector('.bus-paths');
+                            drawColor = paths ? paths.getAttribute('fill') : drawColor;
+                        } else {
+                            const isFilled = lastShape.getAttribute('data-filled') === 'true';
+                            drawColor = isFilled ? lastShape.getAttribute('fill') : lastShape.getAttribute('stroke');
+                            drawThickness = lastShape.getAttribute('stroke-width') || 4;
+                            document.getElementById('drawThickness').value = drawThickness;
+                        }
+                        document.getElementById('customDrawColorPicker').value = drawColor;
+                    }
+                }
+                
+                // חשוב: כיבוי אוטומטי של כלי הבחירה אחרי שהרפינו מהעכבר, 
+                // כדי שיהיה אפשר ישר לתפוס ולגרור את האובייקטים שנבחרו!
+                currentDrawTool = null;
+                document.querySelectorAll('.draw-btn').forEach(b => b.classList.remove('active'));
+                document.body.classList.remove('drawing-mode');
+                
+            } else if (currentSvgShape) {
+                // בחר את הצורה החדשה כדי שיהיה קל לשכפל/למחוק מיד
+                selectSvgShape(currentSvgShape);
+            }
+            
+            currentSvgShape = null;
+            currentSvgLayer = null;
+            saveSelection();
+        }
+    });
+
+    // מחיקה מיידית וחלקה עבור שרטוט - ללא חלון אישור!
+    document.getElementById('deleteDrawBtn').addEventListener('click', () => {
+        if (selectedSvgShapes.length > 0 && !isLocked) {
+            selectedSvgShapes.forEach(shape => shape.remove());
+            deselectSvgShape();
+            saveSelection();
+        }
+    });
+
+    document.getElementById('dupDrawBtn').addEventListener('click', () => {
+        if (selectedSvgShapes.length > 0 && !isLocked) {
+            const newSelection = [];
+            selectedSvgShapes.forEach(shape => {
+                const clone = shape.cloneNode(true);
+                clone.classList.remove('svg-shape-selected');
+                
+                // הוספת היסט קל והתחשבות במיקום (translate) הנוכחי של הצורה כדי לא לדרוס אותו
+                const tx = parseFloat(shape.getAttribute('data-tx') || 0) + 20;
+                const ty = parseFloat(shape.getAttribute('data-ty') || 0) + 20;
+                
+                clone.setAttribute('data-tx', tx);
+                clone.setAttribute('data-ty', ty);
+                clone.setAttribute('transform', `translate(${tx}, ${ty})`);
+                
+                shape.parentNode.appendChild(clone);
+                newSelection.push(clone);
+            });
+            
+            deselectSvgShape();
+            
+            newSelection.forEach(clone => {
+                selectedSvgShapes.push(clone);
+                clone.classList.add('svg-shape-selected');
+            });
+            
+            document.getElementById('deleteDrawBtn').disabled = false;
+            document.getElementById('dupDrawBtn').disabled = false;
+            saveSelection();
+        }
+    });
+
+    // --- האזנה למקשי המקלדת ---
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            deselectSvgShape();
+            if (selectedTB) {
+                selectedTB.classList.remove('tb-selected');
+                selectedTB = null;
+            }
+            if (currentDrawTool) {
+                currentDrawTool = null;
+                document.querySelectorAll('.draw-btn').forEach(b => b.classList.remove('active'));
+                document.body.classList.remove('drawing-mode');
+            }
+        } 
+        else if (e.key === 'Delete' || e.key === 'Backspace') {
+            // 1. מחיקת שרטוט מסומן (ללא חלון אישור)
+            if (selectedSvgShapes.length > 0 && !isLocked) {
+                e.preventDefault(); 
+                selectedSvgShapes.forEach(shape => shape.remove());
+                deselectSvgShape();
+                saveSelection();
+            } 
+            // 2. מחיקת תיבת טקסט מסומנת (ללא חלון אישור)
+            else if (selectedTB && !isLocked) {
+                e.preventDefault(); 
+                selectedTB.remove();
+                selectedTB = null;
+                saveSelection();
+            }
+            // 3. מחיקת תמונה נבחרת דרך המקלדת (עם חלון אישור!)
+            else if (activeResizeImg && !isLocked) {
+                e.preventDefault(); // עצירת המחיקה האוטומטית של הדפדפן
+                const targetImg = activeResizeImg; 
+                showConfirm('מחיקת תמונה', 'האם למחוק תמונה זו? (כל תיבות הטקסט והשרטוטים שעליה יימחקו גם כן)', () => {
+                    const wrapper = targetImg.closest('.img-wrapper');
+                    if (wrapper) wrapper.remove();
+                    else targetImg.remove();
+                    
+                    if (activeResizeImg === targetImg) {
+                        activeResizeImg = null;
+                        updateResizers();
+                    }
+                    saveSelection();
+                });
+            }
+            // 4. הגנה חכמה: מחיקת אזור טקסט גדול שכולל בתוכו תמונה
+            else if (!isLocked) {
+                const sel = window.getSelection();
+                if (sel.rangeCount > 0 && !sel.isCollapsed && activeEditor && activeEditor.contains(sel.anchorNode)) {
+                    const range = sel.getRangeAt(0);
+                    // יצירת עותק זמני של התוכן המסומן כדי לבדוק מה יש בתוכו
+                    const div = document.createElement('div');
+                    div.appendChild(range.cloneContents());
+                    
+                    // בדיקה האם יש תמונה בתוך הטקסט שעומד להימחק
+                    if (div.querySelector('.img-wrapper') || div.querySelector('img')) {
+                        e.preventDefault(); // עצירת המחיקה הרגילה
+                        showConfirm('מחיקת תוכן עם תמונה', 'הטקסט שסימנת כולל תמונה. האם אתה בטוח שברצונך למחוק את הכל?', () => {
+                            range.deleteContents(); // מחיקה בפועל אם אישר
+                            saveSelection();
+                        });
+                    }
+                }
+            }
+        }
+    });
+
+    // --- פונקציית עזר להורדה קלאסית (Fallback) ---
+    function downloadHtmlFallback(blob) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'rich-edited.html';
+        document.body.appendChild(a); // נדרש בדפדפנים מסוימים
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+    }
+
+    // --- שמירת הקובץ למחשב (File System API + Fallback חזק) ---
+    let currentFileHandle = null; // משתנה שזוכר את החיבור לקובץ המקומי
+
+    document.getElementById('saveFileBtn').addEventListener('click', async () => {
+        // 1. ניקוי סימונים זמניים לפני השמירה
+        if (activeResizeImg) activeResizeImg.classList.remove('img-selected');
+        if (selectedTB) selectedTB.classList.remove('tb-selected');
+        deselectSvgShape();
+        updateResizers(); 
+
+        // 2. הכנת טקסט הכפתור
+        const btn = document.getElementById('saveFileBtn');
+        const originalText = '💾 שמור קובץ';
+        btn.innerHTML = originalText; 
+
+        try {
+            // 3. לוקחים את ה"צילום" של העמוד
+            const htmlContent = "<!doctype html>\n" + document.documentElement.outerHTML;
+            const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+
+            btn.innerHTML = '⏳ שומר...';
+
+            // 4. ניסיון שימוש ב-API המודרני, תוך התחשבות במגבלות אבטחה של iframe
+            // בודקים גם אם אנחנו בתוך iframe (כמו ב-Preview) - לרוב שם זה ייחסם ולכן נדלג להורדה
+            const isIframe = window !== window.parent;
+
+            if (window.showSaveFilePicker && !isIframe) {
+                try {
+                    // ניסיון לקבל הרשאת כתיבה
+                    if (!currentFileHandle) {
+                        currentFileHandle = await window.showSaveFilePicker({
+                            suggestedName: 'rich.html',
+                            types: [{
+                                description: 'HTML Document',
+                                accept: {'text/html': ['.html']},
+                            }],
+                        });
+                    }
+                    
+                    const writable = await currentFileHandle.createWritable();
+                    await writable.write(blob);
+                    await writable.close();
+                } catch (fsError) {
+                    // אם המשתמש ביטל את החלון
+                    if (fsError.name === 'AbortError') {
+                        btn.innerHTML = originalText;
+                        return;
+                    }
+                    // אם קרתה שגיאת אבטחה אחרת (למשל הדפדפן חסם לפתע), נפעיל את ההורדה הרגילה
+                    console.warn('File System API failed or blocked, falling back to download.', fsError);
+                    downloadHtmlFallback(blob);
+                    currentFileHandle = null; // איפוס הידית
+                }
+            } else {
+                // מנגנון גיבוי אולטימטיבי: הורדה קלאסית של הקובץ
+                // יופעל תמיד בדפדפנים לא תומכים או בתוך מעטפת כמו ה-Canvas Preview
+                downloadHtmlFallback(blob);
+            }
+            
+            // חיווי הצלחה
+            btn.innerHTML = '✅ נשמר!';
+            setTimeout(() => btn.innerHTML = originalText, 2500);
+            
+        } catch (e) {
+            btn.innerHTML = originalText;
+            console.error('Save failed completely:', e);
+            alert('שגיאה חמורה בשמירת הקובץ. אנא העתק את התוכן ידנית כדי לא לאבד מידע.');
+        }
+    });
+
+    // --- ייצוא ל-PDF ---
+    document.getElementById('exportPdfBtn').addEventListener('click', async () => {
+        const loadingModal = document.getElementById('loadingModal');
+        
+        // שמירת המצב הנוכחי כדי שנוכל לחזור אליו
+        const wasLocked = isLocked;
+        
+        try {
+            // הראה חלון טעינה עם הנחיה
+            loadingModal.style.display = 'flex';
+            
+            // העברת המסמך למצב נעול (תצוגה) כדי להסתיר הערות ואלמנטי עריכה
+            setLockState(true);
+            
+            // נחכה רגע קטן כדי שה-DOM יתעדכן (העלמת כפתורים, סרגלים והערות)
+            await new Promise(resolve => setTimeout(resolve, 500));
+
+            // העלמת חלון הטעינה רגע לפני ההדפסה כדי שלא יופיע ב-PDF
+            loadingModal.style.display = 'none';
+
+            // קריאה לפונקציית ההדפסה של הדפדפן. הדפדפן יעשה את העבודה הטובה ביותר!
+            window.print();
+
+        } catch (error) {
+            console.error('שגיאה בהכנת המסמך:', error);
+            alert('אירעה שגיאה בעת ניסיון להדפיס.');
+        } finally {
+            // החזרת המצב לקדמותו לאחר שהמשתמש סגר את חלון ההדפסה
+            setLockState(wasLocked);
+            // ליתר ביטחון נוודא שחלון הטעינה מוסתר
+            loadingModal.style.display = 'none';
+        }
+    });
+
+  </script>
+</body>
+</html>
